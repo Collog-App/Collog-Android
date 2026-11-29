@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import live.collog.app.config.LocalAppEnvironment
+import live.collog.app.features.auth.viewmodels.submitConsentDecision
 import live.collog.app.shared.services.api.ConsentDocument
 import live.collog.app.shared.services.api.ConsentItemLabel
 import live.collog.app.shared.ui.CollogProgress
@@ -47,7 +48,8 @@ import live.collog.app.shared.ui.pressable
 /**
  * iOS `ConsentView`. 받는 곳(외부 AI 서비스)과 법정 고지를 보여 주고, 필수 항목을 모두 체크해야 동의할 수 있다.
  * 전문은 「자세히 보기」 페이지에 둔다. 체크 줄과 동의 버튼이 고지 아래에 있어 동의하려면 고지를 지나가야 한다.
- * 가입 때는 약관 화면(TermsScreen)이 동의를 받고, 이 화면은 설정의 「통화 분석 동의 확인 및 변경」에서만 쓴다.
+ * 가입 때는 약관 화면(TermsScreen) 다음에 나오고(11-29 — 민감정보·외부 AI 동의를 약관과 따로 받는다), 설정의
+ * 「통화 분석 동의 확인 및 변경」에서도 쓴다. 「동의 없이 통화 이용하기」는 DENY 를 남기고 다음으로 간다.
  */
 @Composable
 fun ConsentScreen(onAgreed: () -> Unit) {
@@ -85,17 +87,9 @@ fun ConsentScreen(onAgreed: () -> Unit) {
         if (granted && !canSubmit) return
         isSubmitting = true
         errorMessage = null
-        val userId = environment.session.user?.id
         scope.launch {
             try {
-                environment.api.submitConsent(
-                    documentVersion = current.version,
-                    agreedItems = if (granted) agreedItems.sorted() else emptyList(),
-                    decision = if (granted) "GRANT" else "DENY",
-                    // 체크 줄과 동의 버튼이 고지 아래에 있어, 동의하려면 고지를 다 지나가야 한다.
-                    scrolledToEnd = granted,
-                )
-                if (environment.session.user?.id != userId) {
+                if (!submitConsentDecision(environment, current, agreedItems, granted)) {
                     isSubmitting = false
                     return@launch
                 }

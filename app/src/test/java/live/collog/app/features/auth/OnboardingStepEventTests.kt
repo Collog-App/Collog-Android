@@ -13,7 +13,8 @@ class OnboardingStepEventTests {
         assertEquals("WELCOME", AuthFlowViewModel.onboardingStep(Step.Launching, Step.Intro))
         assertEquals("LOGIN", AuthFlowViewModel.onboardingStep(Step.Intro, Step.Onboarding))
         assertEquals("TERMS", AuthFlowViewModel.onboardingStep(Step.Onboarding, Step.Terms))
-        assertEquals("PROFILE", AuthFlowViewModel.onboardingStep(Step.Terms, Step.SignUp))
+        assertEquals("AI_CONSENT", AuthFlowViewModel.onboardingStep(Step.Terms, Step.Consent))
+        assertEquals("PROFILE", AuthFlowViewModel.onboardingStep(Step.Consent, Step.SignUp))
         assertEquals("CONDITIONS", AuthFlowViewModel.onboardingStep(Step.SignUp, Step.Conditions))
     }
 

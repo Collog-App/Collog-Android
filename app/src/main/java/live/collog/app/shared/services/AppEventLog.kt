@@ -52,6 +52,7 @@ object AppEventCode {
     const val WELCOME = "WELCOME"
     const val LOGIN = "LOGIN"
     const val TERMS = "TERMS"
+    const val AI_CONSENT = "AI_CONSENT"
     const val PROFILE = "PROFILE"
     const val CONDITIONS = "CONDITIONS"
     const val DONE = "DONE"

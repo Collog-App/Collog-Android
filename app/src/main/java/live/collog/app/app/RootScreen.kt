@@ -49,6 +49,7 @@ import live.collog.app.features.auth.views.PASS_ENABLED
 import live.collog.app.features.auth.views.PassVerificationScreen
 import live.collog.app.features.auth.views.SignUpConditionsScreen
 import live.collog.app.features.auth.views.SignUpScreen
+import live.collog.app.features.auth.views.ConsentScreen
 import live.collog.app.features.auth.views.TermsScreen
 import live.collog.app.features.call.models.CallPhase
 import live.collog.app.features.call.services.CallCenter
@@ -211,11 +212,16 @@ fun RootScreen() {
                             resolve()
                         }
                     }
-                    AuthFlowViewModel.Step.Terms -> TermsScreen {
-                        if (PASS_ENABLED) authFlow.advance(AuthFlowViewModel.Step.Pass) else resolve()
+                    AuthFlowViewModel.Step.Terms -> TermsScreen { authFlow.advance(AuthFlowViewModel.Step.Consent) }
+                    AuthFlowViewModel.Step.Consent -> {
+                        // 통화 분석 동의(iOS ConsentView 와 같은 화면). 동의하든 「동의 없이 통화 이용하기」든 가입은 이어진다.
+                        BackHandler { authFlow.advance(AuthFlowViewModel.Step.Terms) }
+                        ConsentScreen {
+                            if (PASS_ENABLED) authFlow.advance(AuthFlowViewModel.Step.Pass) else resolve()
+                        }
                     }
                     AuthFlowViewModel.Step.Pass -> PassVerificationScreen(
-                        onBack = { authFlow.advance(AuthFlowViewModel.Step.Terms) },
+                        onBack = { authFlow.advance(AuthFlowViewModel.Step.Consent) },
                         onVerify = null,
                     )
                     AuthFlowViewModel.Step.SignUp -> SignUpScreen(

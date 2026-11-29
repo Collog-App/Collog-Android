@@ -14,7 +14,7 @@ import live.collog.app.features.auth.viewmodels.NicknameStatus
 import live.collog.app.features.auth.viewmodels.SignUpViewModel
 import live.collog.app.features.auth.viewmodels.TermsAgreement
 import live.collog.app.features.auth.viewmodels.TermsItem
-import live.collog.app.features.auth.viewmodels.grantConsent
+import live.collog.app.features.auth.viewmodels.submitConsentDecision
 import live.collog.app.features.auth.viewmodels.saveOwnConditions
 import live.collog.app.features.settings.models.HealthSelection
 import live.collog.app.shared.models.HealthCondition
@@ -245,11 +245,7 @@ class SignUpTests {
     }
 
     @Test
-    fun consentGrantsEveryServerItemAfterReadingToTheEnd() = withFixture { fixture ->
-        fixture.respond = {
-            201 to """{"consentId":"c","userId":"me","documentVersion":"v5","status":"GRANTED","agreedItems":[],
-            "isCurrent":true,"currentDocumentVersion":"v5"}"""
-        }
+    fun consentDecisionMatchesIosForGrantAndDeny() {
         val document = ConsentDocument(
             version = "v5",
             fullText = "전문",
@@ -259,19 +255,28 @@ class SignUpTests {
             rawAudioPolicy = "원본",
             requiredItems = listOf("VOICE_FEATURE_EXTRACTION", "CALL_RECORDING"),
         )
-        assertTrue(grantConsent(fixture.environment, document))
+        for (granted in listOf(true, false)) {
+            withFixture { fixture ->
+                fixture.respond = {
+                    201 to """{"consentId":"c","userId":"me","documentVersion":"v5","status":"${if (granted) "GRANTED" else "DENIED"}",
+                    "agreedItems":[],"isCurrent":true,"currentDocumentVersion":"v5"}"""
+                }
+                val checked = setOf("VOICE_FEATURE_EXTRACTION", "CALL_RECORDING")
+                assertTrue(submitConsentDecision(fixture.environment, document, checked, granted))
 
-        val request = fixture.requests.single()
-        assertEquals("/v1/consents", request.url.encodedPath)
-        assertEquals("POST", request.method)
-        val body = request.json()
-        assertEquals("v5", body["documentVersion"]!!.jsonPrimitive.content)
-        assertEquals("GRANT", body["decision"]!!.jsonPrimitive.content)
-        assertTrue(body["scrolledToEnd"]!!.jsonPrimitive.boolean)
-        assertEquals(
-            listOf("CALL_RECORDING", "VOICE_FEATURE_EXTRACTION"),
-            body["agreedItems"]!!.jsonArray.map { it.jsonPrimitive.content },
-        )
+                val request = fixture.requests.single()
+                assertEquals("/v1/consents", request.url.encodedPath)
+                assertEquals("POST", request.method)
+                val body = request.json()
+                assertEquals("v5", body["documentVersion"]!!.jsonPrimitive.content)
+                assertEquals(if (granted) "GRANT" else "DENY", body["decision"]!!.jsonPrimitive.content)
+                assertEquals(granted, body["scrolledToEnd"]!!.jsonPrimitive.boolean)
+                assertEquals(
+                    if (granted) listOf("CALL_RECORDING", "VOICE_FEATURE_EXTRACTION") else emptyList(),
+                    body["agreedItems"]!!.jsonArray.map { it.jsonPrimitive.content },
+                )
+            }
+        }
     }
 
     @Test
