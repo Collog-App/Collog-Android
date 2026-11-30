@@ -22,16 +22,22 @@ data class TermsAgreement(val checked: Set<TermsItem> = emptySet()) {
 }
 
 /**
- * 약관 「다음으로」: 서버 동의 문서의 필수 항목 모두에 GRANT 를 남긴다(`POST /v1/consents`).
- * 서버는 끝까지 읽지 않은 동의를 받지 않으므로 화면이 끝까지 내려간 뒤에만 부른다. 그사이 계정이 바뀌지 않았으면 true.
+ * 통화 분석 동의 화면(가입·설정 공통)의 결정을 남긴다(`POST /v1/consents`). iOS `ConsentView.submit(granted:)` 와 같은 모양:
+ * 동의 = 체크한 항목(정렬)·GRANT·끝까지 읽음, 「동의 없이 통화 이용하기」 = 빈 항목·DENY·false.
+ * 체크 줄과 동의 버튼이 고지 아래에 있어 동의하려면 고지를 다 지나가야 한다. 그사이 계정이 바뀌지 않았으면 true.
  */
-internal suspend fun grantConsent(environment: AppEnvironment, document: ConsentDocument): Boolean {
+internal suspend fun submitConsentDecision(
+    environment: AppEnvironment,
+    document: ConsentDocument,
+    agreedItems: Set<String>,
+    granted: Boolean,
+): Boolean {
     val userId = environment.session.user?.id
     environment.api.submitConsent(
         documentVersion = document.version,
-        agreedItems = document.requiredItems.sorted(),
-        decision = "GRANT",
-        scrolledToEnd = true,
+        agreedItems = if (granted) agreedItems.sorted() else emptyList(),
+        decision = if (granted) "GRANT" else "DENY",
+        scrolledToEnd = granted,
     )
     return environment.session.user?.id == userId
 }

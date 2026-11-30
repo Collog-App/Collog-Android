@@ -85,10 +85,11 @@ class AuthFlowTests {
     }
 
     @Test
-    fun notCompletedWithDeclinedConsentGoesBackToTerms() = withFixture(signupCompleted = false) { fixture ->
-        // 질환 저장에 본인 동의가 필요하므로, 예전 앱에서 거절한 사람은 약관부터 다시 본다
+    fun notCompletedWithDeclinedConsentStillFillsSignUpForm() = withFixture(signupCompleted = false) { fixture ->
+        // 「동의 없이 통화 이용하기」를 골라도 가입 정보는 받는다(질환은 가입 정보 뒤 resolve 가 건너뛴다)
         fixture.serve(consent = fixture.consent(granted = false))
-        assertEquals(Step.Terms, resolved(fixture))
+        assertEquals(Step.SignUp, resolved(fixture))
+        assertEquals(1, fixture.paths.size)
     }
 
     @Test
