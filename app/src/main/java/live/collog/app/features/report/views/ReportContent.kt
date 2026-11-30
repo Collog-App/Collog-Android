@@ -34,11 +34,23 @@ import live.collog.app.shared.ui.designsystem.SpecColors
 import live.collog.app.shared.ui.designsystem.specCard
 import live.collog.app.shared.ui.designsystem.specText
 
-/** iOS `ReportContentView`: 주간 리포트 본문. [isLoaded]가 false면 음향 추세 자리에 회색 막대를 둔다. */
+/**
+ * iOS `ReportContentView`: 주간 리포트 본문. [isLoaded]가 false면 음향 추세 자리에 회색 막대를 둔다.
+ * 월간은 맨 위 통화 요약 칸을 자기 숫자 칸으로 대신해 [showsSummary]를 끈다.
+ */
 @Composable
-fun ReportContent(report: WeeklyReport, modifier: Modifier = Modifier, isLoaded: Boolean = true) {
+fun ReportContent(report: WeeklyReport, modifier: Modifier = Modifier, isLoaded: Boolean = true, showsSummary: Boolean = true) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.x3)) {
-        SpecStatRow(report.summaryStats, Modifier.specCard(padding = 15.dp))
+        if (showsSummary) {
+            Column(Modifier.specCard(padding = 15.dp)) {
+                SpecStatRow(report.summaryStats)
+                // 분석 여부와 상관없이 연결된 통화(서버 callStats). 옛 서버면 없다
+                report.callStatsText?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Text(it, style = specText(Pretendard.Regular, 12f, SpecColors.muted))
+                }
+            }
+        }
 
         ChangeSignalCard(report.changeSignals)
 

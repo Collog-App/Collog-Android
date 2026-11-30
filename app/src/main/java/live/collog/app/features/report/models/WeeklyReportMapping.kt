@@ -64,8 +64,12 @@ fun WeeklyReport.Companion.fromDto(dto: ReportDto, trend: TrendSeries?): WeeklyR
         metricTrends = metricTrends(dto),
         disclaimer = dto.disclaimer,
         safetyNotices = notices,
+        callStatsText = dto.callStats?.let { "통화 ${it.callCount}회 · 총 ${callMinutes(it.totalDurationSec)}분" },
     )
 }
+
+/** 리포트의 「총 통화 M분」: 초를 분으로 반올림(정확히 .5면 올림). 주간 한 줄과 월간 숫자 칸이 같이 쓴다. */
+internal fun callMinutes(totalDurationSec: Int): Long = roundHalfAwayFromZero(totalDurationSec / 60.0)
 
 /**
  * 서버 고정 문구 그대로. 빈 문구는 버린다. 통화 날짜는 기기 시간대와 상관없이 Asia/Seoul 로 센다.

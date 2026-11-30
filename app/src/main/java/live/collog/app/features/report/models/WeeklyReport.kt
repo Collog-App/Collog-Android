@@ -50,7 +50,10 @@ data class RepeatObservation(
 /** 응급 안내(2026-11-08 가드레일). [dayText]는 「11월 7일 통화」, 시각을 못 읽으면 null. */
 data class SafetyNotice(val callId: String, val dayText: String?, val text: String)
 
-/** iOS `WeeklyReport`. [safetyNotices]는 iOS 에 아직 없다. */
+/**
+ * iOS `WeeklyReport`. [safetyNotices]는 iOS 에 아직 없다.
+ * [callStatsText]는 기간 안 연결된 통화 「통화 N회 · 총 M분」(서버 `callStats`, 옛 서버면 null 이라 숨긴다).
+ */
 data class WeeklyReport(
     val state: ReportState,
     val noticeText: String?,
@@ -62,6 +65,7 @@ data class WeeklyReport(
     val metricTrends: List<MetricTrend>,
     val disclaimer: String,
     val safetyNotices: List<SafetyNotice> = emptyList(),
+    val callStatsText: String? = null,
 ) {
     companion object {
         val empty = WeeklyReport(

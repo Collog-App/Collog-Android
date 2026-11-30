@@ -150,6 +150,28 @@ data class ReportDto(
     val demoDataNotice: String? = null,
     /** 서버가 아직 보내지 않으면 빈 목록. */
     val safetyNotices: List<SafetyNoticeDto> = emptyList(),
+    /** 기간 안 연결된 통화(분석 여부와 무관). 옛 서버는 보내지 않아 null 이고, 화면은 그 부분만 숨긴다. */
+    val callStats: CallStatsDto? = null,
+    /** 통화한 날(서울 날짜 오름차순, 통화 없는 날은 없음). 옛 서버는 null 이라 통화 달력을 숨긴다. */
+    val callDays: List<CallDayDto>? = null,
+)
+
+/** 리포트·진료 전 요약의 통화 수와 길이. [analyzedCallCount]는 진료 전 요약에만 온다. */
+@Serializable
+data class CallStatsDto(
+    val callCount: Int = 0,
+    val totalDurationSec: Int = 0,
+    val analyzedCallCount: Int? = null,
+)
+
+/** 통화 달력의 하루. [signal]은 그날 끝난 통화에 promoted·acute 변화 신호가 있었는지. */
+@Serializable
+data class CallDayDto(
+    /** "YYYY-MM-DD"(Asia/Seoul) */
+    val date: String,
+    val callCount: Int = 0,
+    val durationSec: Int = 0,
+    val signal: Boolean = false,
 )
 
 @Serializable

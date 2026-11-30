@@ -55,9 +55,13 @@ import live.collog.app.features.health.views.SafetyNoticeCard
 import live.collog.app.features.home.models.FamilyContact
 import live.collog.app.features.report.models.ReportState
 import live.collog.app.features.report.models.SafetyNotice
+import live.collog.app.features.report.views.CallCalendarCard
+import live.collog.app.features.report.views.MonthlySummaryCard
 import live.collog.app.features.report.views.ReportContent
 import live.collog.app.features.settings.views.FamilyMembersSettingsScreen
 import live.collog.app.features.timeline.models.CallTimelineEntry
+import live.collog.app.features.timeline.models.MonthlyReportPage
+import live.collog.app.features.timeline.models.ReportPeriod
 import live.collog.app.features.timeline.models.TimelineWeekPage
 import live.collog.app.features.timeline.viewmodels.TimelineViewModel
 import live.collog.app.features.timeline.views.components.CallTimelineCard
@@ -81,6 +85,7 @@ import live.collog.app.shared.navigation.MainTab
 import live.collog.app.shared.services.AppEventCode
 import live.collog.app.shared.ui.Haptics
 import live.collog.app.shared.ui.OnChange
+import live.collog.app.shared.ui.SegmentedPicker
 import live.collog.app.shared.ui.designsystem.CollogColors
 import live.collog.app.shared.ui.designsystem.LocalViewerAccent
 import live.collog.app.shared.ui.designsystem.Radius
@@ -158,6 +163,12 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
     val currentOffsetPage = PageOffsets.lastIndex
 
     fun moveToCurrentWeek() {
+        if (tab == MainTab.Report && viewModel.reportPeriod == ReportPeriod.Monthly) {
+            if (viewModel.monthOffset == 0) return
+            viewModel.setMonth(0)
+            scope.launch { viewModel.loadMonth(environment) }
+            return
+        }
         if (tab == MainTab.Timeline) {
             memberSelectionCount += 1
             activeVerticalWeek = 0
@@ -174,6 +185,22 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
         val target = viewModel.weekOffset + delta
         if (target !in PageOffsets) return
         scope.launch { pagerState.animateScrollToPage(target - OldestOffset, animationSpec = tween(320)) }
+    }
+
+    /** 리포트 「주간 | 월간」. 고른 쪽을 (아직 안 받았으면) 불러온다. */
+    fun selectPeriod(period: ReportPeriod) {
+        if (period == viewModel.reportPeriod) return
+        Haptics.focus()
+        viewModel.selectPeriod(period)
+        scope.launch { viewModel.refresh(environment) }
+    }
+
+    fun moveMonth(delta: Int) {
+        val target = viewModel.monthOffset + delta
+        if (target > 0) return
+        Haptics.focus()
+        viewModel.setMonth(target)
+        scope.launch { viewModel.loadMonth(environment) }
     }
 
     fun select(contact: FamilyContact) {
@@ -235,6 +262,9 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
     }
     // 서버가 리포트를 402 로 막았는데 아는 요금제가 무료가 아니면 요금제를 다시 읽는다(타임라인 탭도 같이 잠기게)
     OnChange(viewModel.week.reportPremiumRequired) { _, required ->
+        if (required && !isLocked) scope.launch { billing.load(environment) }
+    }
+    OnChange(viewModel.month.reportPremiumRequired) { _, required ->
         if (required && !isLocked) scope.launch { billing.load(environment) }
     }
     // 가족 목록보다 먼저 그려지면(꺼진 앱에서 리포트 알림을 눌러 바로 이 탭이 열림) 고를 가족이 없어 빈 화면에 머문다.
@@ -409,6 +439,35 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
         }
     }
 
+    /** 리포트 「월간」 한 달: 응급 안내, 한 줄 요약·숫자 칸, 통화 달력, 그 아래는 주간과 같은 본문. */
+    @Composable
+    fun MonthContent(page: MonthlyReportPage) {
+        val report = page.report
+        val error = page.reportError
+        Column(Modifier.padding(top = Spacing.x2), verticalArrangement = Arrangement.spacedBy(Spacing.x3)) {
+            SafetyNotices(report?.report?.safetyNotices.orEmpty())
+            if (error != null) {
+                EmptyState(
+                    symbol = "exclamationmark.circle",
+                    title = "데이터를 불러오지 못했어요.",
+                    message = error,
+                    actionTitle = "다시 시도",
+                    action = { scope.launch { viewModel.loadMonth(environment, forceReload = true) } },
+                )
+            } else if (page.reportNotShared) {
+                NotSharedEmptyState()
+            } else if (page.reportPremiumRequired) {
+                PremiumLockedState(onLearnMore = if (isLocked) billing::presentPaywall else null)
+            } else if (report != null) {
+                val inset = Modifier.padding(horizontal = Spacing.x5)
+                MonthlySummaryCard(report, inset)
+                report.calendar?.let { CallCalendarCard(it, inset) }
+                // 분석된 통화가 없는 달은 요약·달력만(요약이 「아직 없어요」라고 알린다)
+                if (report.report.state != ReportState.Empty) ReportContent(report.report, inset, showsSummary = false)
+            }
+        }
+    }
+
     @Composable
     fun WeekContent(page: TimelineWeekPage) {
         if (viewModel.selectedTabIndex == 1) TimelineEntries(page) else ReportPageContent(page)
@@ -526,20 +585,43 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
                 }
             } else {
                 Column {
-                    WeekNavigator(
-                        title = viewModel.week.title,
-                        rangeText = viewModel.week.rangeText,
-                        modifier = Modifier.background(accent.background),
-                        canGoForward = viewModel.canGoForward,
-                        onPrevious = { move(-1) },
-                        onNext = { move(1) },
+                    // 리포트 「주간 | 월간」(계획서 ①)
+                    SegmentedPicker(
+                        options = ReportPeriod.entries,
+                        selection = viewModel.reportPeriod,
+                        onSelect = ::selectPeriod,
+                        label = { it.title },
+                        modifier = Modifier.padding(horizontal = Spacing.x5).padding(bottom = Spacing.x2),
                     )
 
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxWidth().height(currentPageHeight),
-                        verticalAlignment = Alignment.Top,
-                    ) { index -> PagerPage(index + OldestOffset) }
+                    if (viewModel.reportPeriod == ReportPeriod.Weekly) {
+                        WeekNavigator(
+                            title = viewModel.week.title,
+                            rangeText = viewModel.week.rangeText,
+                            modifier = Modifier.background(accent.background),
+                            canGoForward = viewModel.canGoForward,
+                            onPrevious = { move(-1) },
+                            onNext = { move(1) },
+                        )
+
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxWidth().height(currentPageHeight),
+                            verticalAlignment = Alignment.Top,
+                        ) { index -> PagerPage(index + OldestOffset) }
+                    } else {
+                        val month = viewModel.month
+                        WeekNavigator(
+                            title = month.title,
+                            rangeText = month.rangeText,
+                            modifier = Modifier.background(accent.background),
+                            canGoForward = viewModel.canGoForwardMonth,
+                            onPrevious = { moveMonth(-1) },
+                            onNext = { moveMonth(1) },
+                        )
+
+                        if (month.isLoaded) MonthContent(month) else LoadingContent()
+                    }
                 }
             }
         }

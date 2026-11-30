@@ -6,6 +6,7 @@ import live.collog.app.TestEnvironment
 import live.collog.app.features.home.models.FamilyContact
 import live.collog.app.features.report.models.ReportState
 import live.collog.app.features.timeline.models.RecentCallsState
+import live.collog.app.features.timeline.models.ReportPeriod
 import live.collog.app.features.timeline.models.TimelineWeekPage
 import live.collog.app.features.timeline.viewmodels.TimelineViewModel
 import okhttp3.Request
@@ -742,6 +743,69 @@ class TimelineViewModelTests {
         assertEquals(page.reportError, page.timelineError)
         // 다른 화면처럼 닉네임이 있으면 닉네임(계정 이름 Tester 가 아니라)
         assertEquals("테스터", model.selectedMember)
+    }
+
+    @Test
+    fun monthlyReportAsksForTheFirstDayOfTheMonth() = withFixture { fixture ->
+        serve(fixture)
+        val model = TimelineViewModel(0)
+        model.selectPeriod(ReportPeriod.Monthly)
+        model.refresh(fixture.environment)
+
+        val request = fixture.requests.single { it.path() == "/v1/parents/mom/reports" }
+        assertEquals("MONTHLY", request.url.queryParameter("period"))
+        assertEquals("2026-10-01", request.url.queryParameter("date"))
+        // 월간만 볼 때는 주 페이지·통화 목록을 받지 않는다
+        assertTrue(fixture.paths.none { it.endsWith("/calls") })
+        val month = model.month
+        assertTrue(month.isLoaded)
+        assertEquals("2026년 10월", month.title)
+        assertEquals("이번 달 엄마님은 대체로 평소 범위 안이었어요", month.report!!.summary)
+        // 옛 서버 응답(callStats·callDays 없음): 변화 신호 칸만, 달력 없음
+        assertEquals(listOf("변화 신호"), month.report!!.stats.map { it.label })
+        assertNull(month.report!!.calendar)
+    }
+
+    @Test
+    fun monthCannotMoveIntoTheFutureAndPreviousMonthUsesItsFirstDay() = withFixture { fixture ->
+        serve(fixture)
+        val model = TimelineViewModel(0)
+        model.selectPeriod(ReportPeriod.Monthly)
+        assertFalse(model.canGoForwardMonth)
+        model.setMonth(1)
+        assertEquals(0, model.monthOffset)
+        model.setMonth(-2)
+        assertTrue(model.canGoForwardMonth)
+        model.loadMonth(fixture.environment)
+
+        assertEquals("2026-08-01", fixture.requests.single { it.path().endsWith("/reports") }.url.queryParameter("date"))
+        assertEquals("2026년 8월", model.month.title)
+    }
+
+    @Test
+    fun monthlyPremiumRequiredIsNotNotShared() = withFixture { fixture ->
+        serve(fixture, reportStatus = 402)
+        val model = TimelineViewModel(0)
+        model.selectPeriod(ReportPeriod.Monthly)
+        model.refresh(fixture.environment)
+
+        assertTrue(model.month.reportPremiumRequired)
+        assertFalse(model.month.reportNotShared)
+        assertNull(model.month.reportError)
+    }
+
+    @Test
+    fun selectingAnotherPersonResetsTheMonth() = withFixture { fixture ->
+        serve(fixture)
+        val model = TimelineViewModel(0)
+        model.selectPeriod(ReportPeriod.Monthly)
+        model.setMonth(-1)
+        model.refresh(fixture.environment)
+        assertTrue(model.months.isNotEmpty())
+
+        model.selectMember(FamilyContact(TimelineViewModel.SelfContactId, "me", "나", "", ""))
+        assertEquals(0, model.monthOffset)
+        assertTrue(model.months.isEmpty())
     }
 
     @Test

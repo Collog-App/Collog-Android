@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import live.collog.app.config.AppEnvironment
 import live.collog.app.features.health.models.LifeRecord
 import live.collog.app.features.home.models.FamilyContact
+import live.collog.app.features.report.models.MonthlyReport
 import live.collog.app.features.report.models.SafetyNotice
 import live.collog.app.features.report.models.WeeklyReport
 import live.collog.app.features.report.models.fromDto
@@ -17,12 +18,16 @@ import live.collog.app.features.report.models.safetyNotices
 import live.collog.app.features.report.models.withCallStats
 import live.collog.app.features.timeline.models.CallAnalysisBundle
 import live.collog.app.features.timeline.models.CallTimelineEntry
+import live.collog.app.features.timeline.models.MonthlyReportPage
 import live.collog.app.features.timeline.models.RecentCalls
 import live.collog.app.features.timeline.models.RecentCallsState
+import live.collog.app.features.timeline.models.ReportPeriod
 import live.collog.app.features.timeline.models.TimelineWeekPage
 import live.collog.app.features.timeline.models.WeekBounds
 import live.collog.app.features.timeline.models.WeeklySpeechHistory
 import live.collog.app.features.timeline.models.fromBundle
+import live.collog.app.shared.components.chart.TrendSeries
+import live.collog.app.shared.components.chart.from
 import live.collog.app.shared.services.AppEventCode
 import live.collog.app.shared.services.AppEvents
 import live.collog.app.shared.services.api.ApiError
@@ -45,6 +50,14 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
     var weekOffset by mutableIntStateOf(0)
         private set
 
+    /** 리포트 탭의 「주간 | 월간」. 마지막 선택은 기억하지 않는다(처음엔 주간). */
+    var reportPeriod by mutableStateOf(ReportPeriod.Weekly)
+        private set
+    var monthOffset by mutableIntStateOf(0)
+        private set
+    var months by mutableStateOf<Map<Int, MonthlyReportPage>>(emptyMap())
+        private set
+
     /** 무료로 잠긴 타임라인 탭의 「최근 통화」(11-28 용진 결정). */
     var recentCalls by mutableStateOf<RecentCallsState>(RecentCallsState.Loading)
         private set
@@ -63,6 +76,7 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
     private val historyCache = mutableMapOf<String, WeeklySpeechHistory>()
     private val usualMinutesCache = mutableMapOf<String, Int?>()
     private val loading = mutableSetOf<Int>()
+    private val loadingMonths = mutableSetOf<Int>()
     private var contentGeneration = 0
 
     val title: String get() = if (this.selectedTabIndex == 0) "리포트" else "타임라인"
@@ -88,6 +102,20 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         weekOffset = offset
     }
 
+    /** 이번 달보다 뒤로는 못 간다. */
+    val canGoForwardMonth: Boolean get() = monthOffset < 0
+
+    val month: MonthlyReportPage get() = months[monthOffset] ?: MonthlyReportPage(monthOffset)
+
+    fun selectPeriod(period: ReportPeriod) {
+        reportPeriod = period
+    }
+
+    fun setMonth(offset: Int) {
+        if (offset > 0) return
+        monthOffset = offset
+    }
+
     /** 리포트·타임라인에서 고를 사람: 가족(지금 순서) 뒤에 "나". 통화 상대(`FamilyStore.contacts`)에는 넣지 않는다. */
     fun subjects(environment: AppEnvironment): List<FamilyContact> =
         environment.family.contacts + listOfNotNull(self(environment))
@@ -100,6 +128,8 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         selectedRelation = contact.relation
         weekOffset = 0
         pages = emptyMap()
+        monthOffset = 0
+        clearMonths()
         clearLockedContent()
         loading.clear()
         contentGeneration += 1
@@ -137,6 +167,11 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         lockedSafetyNotices = emptyList()
     }
 
+    private fun clearMonths() {
+        months = emptyMap()
+        loadingMonths.clear()
+    }
+
     /**
      * 이용 기록 `report_view`: 사람이 리포트 화면에 들어왔거나 보는 사람을 바꿨다([code] = DIRECT·NOTIFICATION).
      * 자동 새로 고침·주 넘기기·당겨서 새로 고침은 부르지 않는다. 타임라인 탭은 남기지 않는다.
@@ -171,6 +206,11 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         // 잠긴 탭(결제가 켜져 있고 무료)은 불러오지 않는다. 요금제를 모르면 그대로 불러 리포트의 402 로 잠금을 안다.
         // 잠금이 풀리면 화면이 다시 부른다
         if (environment.billing.isLocked) return
+        // 리포트 「월간」을 보고 있으면 그 달만 불러온다(주는 「주간」으로 돌아올 때 이 함수가 다시 부른다)
+        if (selectedTabIndex == 0 && reportPeriod == ReportPeriod.Monthly) {
+            loadMonth(environment, forceReload)
+            return
+        }
         val generation = contentGeneration
 
         if (environment.settings.isGuestMode) {
@@ -226,9 +266,65 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         if (!reportChanged && !timelineChanged) return
 
         pages = emptyMap()
+        clearMonths()
         loading.clear()
         contentGeneration += 1
         refresh(environment)
+    }
+
+    /**
+     * 리포트 「월간」의 지금 달([monthOffset]): `period=MONTHLY`, 날짜는 그 달 1일. 잠긴 탭(무료)은 건너뛴다.
+     * 무료(402)·공유 꺼짐(403)·실패는 주와 같은 칸에 적는다.
+     */
+    suspend fun loadMonth(environment: AppEnvironment, forceReload: Boolean = false) {
+        resolveSelection(environment)
+        if (environment.billing.isLocked) return
+        val offset = monthOffset
+        if (offset > 0 || offset in loadingMonths) return
+        if (!forceReload && months[offset]?.isLoaded == true) return
+        if (forceReload) months = months.filterKeys { it == offset }
+        val month = MonthlyReportPage.month(offset)
+        val today = TimelineWeekPage.today()
+
+        if (environment.settings.isGuestMode) {
+            val sample = MonthlyReport.sample(selectedRelation, selectedMember, month, today)
+            months = months + (offset to MonthlyReportPage(offset, sample, isLoaded = true))
+            return
+        }
+
+        val generation = contentGeneration
+        val contact = selectedContact(environment)
+        val parentId = contact?.userId
+        if (contact == null || parentId == null) {
+            months = months + (offset to MonthlyReportPage(offset, isLoaded = true, reportError = environment.family.loadError))
+            return
+        }
+        loadingMonths += offset
+        try {
+            months = months + (offset to (months[offset] ?: MonthlyReportPage(offset)).copy(isLoaded = false))
+            val api = environment.api
+            val page = try {
+                val dto = api.report(parentId, period = "MONTHLY", date = TimelineWeekPage.isoDate.format(month.atDay(1)))
+                // 음향 추세는 그 달 통화마다의 말씀 속도
+                val trend = dto.acousticTrends.firstOrNull { it.metric == "SPEECH_RATE" }
+                    ?.takeIf { dto.analyzedCallCount > 0 }
+                    ?.let { TrendSeries.from(it, baselines(api, parentId)["SPEECH_RATE"]) }
+                val report = MonthlyReport.fromDto(dto, month, contact.name, contact.id == SelfContactId, trend, today)
+                MonthlyReportPage(offset, report, isLoaded = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when {
+                    e.isNotShared -> MonthlyReportPage(offset, isLoaded = true, reportNotShared = true)
+                    e is ApiError && e.isPremiumRequired -> MonthlyReportPage(offset, isLoaded = true, reportPremiumRequired = true)
+                    else -> MonthlyReportPage(offset, isLoaded = true, reportError = e.message)
+                }
+            }
+            if (generation != contentGeneration) return
+            months = months + (offset to page)
+        } finally {
+            if (generation == contentGeneration) loadingMonths -= offset
+        }
     }
 
     suspend fun loadPage(offset: Int, environment: AppEnvironment, forceReload: Boolean = false) {
@@ -289,13 +385,7 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         val parentId = selectedContact(environment)?.userId ?: return null
         val api = environment.api
 
-        val baselines = baselineCache[parentId] ?: run {
-            val loaded = (orNull { api.baselines(parentId) } ?: emptyList())
-                .filter { it.kind == "ROLLING" && it.isReady }
-                .associateBy { it.metric }
-            baselineCache[parentId] = loaded
-            loaded
-        }
+        val baselines = baselines(api, parentId)
 
         val history = historyCache.getOrPut(parentId) { WeeklySpeechHistory(api, parentId, baselines["SPEECH_RATE"]) }
         val usualMinutes = if (usualMinutesCache.containsKey(parentId)) {
@@ -309,6 +399,16 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         return Context(parentId, api, baselines, history, usualMinutes, environment.session.user?.id)
     }
 
+    /** 준비된 평소 범위(ROLLING). 사람마다 한 번만 받는다. 못 받으면 빈 값. */
+    private suspend fun baselines(api: CollogApi, parentId: String): Map<String, BaselineDto> =
+        baselineCache[parentId] ?: run {
+            val loaded = (orNull { api.baselines(parentId) } ?: emptyList())
+                .filter { it.kind == "ROLLING" && it.isReady }
+                .associateBy { it.metric }
+            baselineCache[parentId] = loaded
+            loaded
+        }
+
     private fun resolveSelection(environment: AppEnvironment) {
         val contact = selectedContact(environment)
         if (contact == null) {
@@ -316,6 +416,7 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
                 selectedContactId = null
                 selectedRelation = null
                 pages = emptyMap()
+                clearMonths()
                 clearLockedContent()
                 loading.clear()
                 contentGeneration += 1
@@ -325,6 +426,7 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
         }
         if (selectedContactId != contact.id) {
             pages = emptyMap()
+            clearMonths()
             clearLockedContent()
             loading.clear()
             contentGeneration += 1
