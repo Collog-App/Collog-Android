@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -63,6 +64,9 @@ import live.collog.app.features.report.views.VisitSummaryRoute
 import live.collog.app.features.report.views.VisitSummaryScreen
 import live.collog.app.features.settings.views.FamilyMembersSettingsScreen
 import live.collog.app.features.timeline.models.CallTimelineEntry
+import live.collog.app.features.timeline.models.TimelineItem
+import live.collog.app.features.timeline.models.observedDate
+import live.collog.app.features.timeline.models.timelineItems
 import live.collog.app.features.timeline.models.MonthlyReportPage
 import live.collog.app.features.timeline.models.ReportPeriod
 import live.collog.app.features.timeline.models.TimelineWeekPage
@@ -87,6 +91,8 @@ import live.collog.app.shared.navigation.LocalNavigationManager
 import live.collog.app.shared.navigation.LocalTabManager
 import live.collog.app.shared.navigation.MainTab
 import live.collog.app.shared.services.AppEventCode
+import live.collog.app.shared.services.api.ApiFormat
+import live.collog.app.shared.services.api.SymptomNoteDto
 import live.collog.app.shared.ui.Haptics
 import live.collog.app.shared.ui.OnChange
 import live.collog.app.shared.ui.SegmentedPicker
@@ -160,6 +166,7 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
     var activeVerticalWeek by remember { mutableIntStateOf(0) }
     val weekHeaderMinYs = remember { mutableMapOf<Int, Float>() }
     var memberSelectionCount by remember { mutableIntStateOf(0) }
+    var showsNoteSheet by remember { mutableStateOf(false) }
 
     val contacts = environment.family.contacts
     val subjects = viewModel.subjects(environment)
@@ -375,6 +382,25 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
         }
     }
 
+    /** 직접 기록 한 건(계획서 ④): 통화와 같은 막대·날짜 머리 아래 메모 카드. */
+    @Composable
+    fun NoteEvent(note: SymptomNoteDto, isLast: Boolean) {
+        Row(
+            Modifier.padding(horizontal = Spacing.x5).height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.x3),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CallTimelineRail(isLast)
+
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                CallTimelineDateHeader(note.observedDate?.let { ApiFormat.longDate(TimelineWeekPage.instant(it)) } ?: note.observedOn)
+                SymptomNoteCard(note, onDelete = { scope.launch { viewModel.deleteNote(environment, note) } })
+
+                if (!isLast) Spacer(Modifier.height(Spacing.x3))
+            }
+        }
+    }
+
     @Composable
     fun TimelineEntries(page: TimelineWeekPage) {
         val error = page.timelineError
@@ -382,12 +408,18 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
             ErrorContent(error, page.offset)
         } else if (page.timelineNotShared) {
             NotSharedEmptyState()
-        } else if (page.entries.isEmpty()) {
+        } else if (page.entries.isEmpty() && page.notes.isEmpty()) {
             EmptyAnalysisContent(page)
         } else {
+            // 통화 기록과 직접 기록을 날짜 순으로 섞는다
+            val items = page.timelineItems()
             Column {
-                page.entries.forEachIndexed { index, entry ->
-                    TimelineEvent(entry, isLast = index == page.entries.lastIndex)
+                items.forEachIndexed { index, item ->
+                    val isLast = index == items.lastIndex
+                    when (item) {
+                        is TimelineItem.Call -> TimelineEvent(item.entry, isLast)
+                        is TimelineItem.Note -> NoteEvent(item.note, isLast)
+                    }
                 }
             }
         }
@@ -570,7 +602,14 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
                 CollapsingLargeTitle(displayTitle)
             }
         },
-        trailing = { ViewerBadgeChip(viewModel.selectedMember) },
+        trailing = {
+            // 「직접 기록」(계획서 ④): 타임라인 탭에서 고른 사람에게 남긴다. 무료로 잠겼으면 결제 화면, 옛 서버면 숨긴다
+            if (tab == MainTab.Timeline && viewModel.notesSupported && !environment.settings.isGuestMode && viewModel.selectedContactId != null) {
+                SymptomNoteButton(onClick = { if (isLocked) billing.presentPaywall() else showsNoteSheet = true })
+                Spacer(Modifier.width(Spacing.x2))
+            }
+            ViewerBadgeChip(viewModel.selectedMember)
+        },
         sticky = if (tab == MainTab.Timeline && !isLocked) {
             { TimelineWeekHeader(viewModel.page(activeVerticalWeek).title) }
         } else {
@@ -657,5 +696,13 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
             }
         }
     }
+    }
+
+    if (showsNoteSheet) {
+        SymptomNoteSheet(
+            today = TimelineWeekPage.healthToday(),
+            onDismiss = { showsNoteSheet = false },
+            onSave = { date, category, text -> viewModel.addNote(environment, date, category, text) },
+        )
     }
 }

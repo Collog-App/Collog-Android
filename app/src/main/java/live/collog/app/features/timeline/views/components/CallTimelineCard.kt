@@ -33,8 +33,14 @@ import live.collog.app.shared.ui.designsystem.specText
 /** iOS `CallTimelineDateHeader`: "8월 14일 금요일"에서 월을 떼고 "14일 금요일"만 보여 준다. 새 피그마 15/700. */
 @Composable
 fun CallTimelineDateHeader(entry: CallTimelineEntry, modifier: Modifier = Modifier) {
-    val monthEnd = entry.dateText.indexOf("월 ")
-    val compact = if (monthEnd < 0) entry.dateText else entry.dateText.substring(monthEnd + 2)
+    CallTimelineDateHeader(entry.dateText, modifier)
+}
+
+/** 같은 머리말을 「M월 d일 EEEE」 글자로(직접 기록). */
+@Composable
+fun CallTimelineDateHeader(dateText: String, modifier: Modifier = Modifier) {
+    val monthEnd = dateText.indexOf("월 ")
+    val compact = if (monthEnd < 0) dateText else dateText.substring(monthEnd + 2)
     Text(compact, modifier.fillMaxWidth(), style = specText(Pretendard.Bold, 15f))
 }
 

@@ -12,6 +12,7 @@ import live.collog.app.features.health.models.LifeRecord
 import live.collog.app.features.report.models.WeeklyReport
 import live.collog.app.shared.services.api.ApiFormat
 import live.collog.app.shared.services.api.CallSummaryDto
+import live.collog.app.shared.services.api.SymptomNoteDto
 
 /** iOS `TimelineWeekPage.bounds`의 튜플. */
 data class WeekBounds(val anchor: LocalDate, val start: LocalDate, val end: LocalDate)
@@ -32,6 +33,8 @@ data class TimelineWeekPage(
     val reportPremiumRequired: Boolean = false,
     /** 리포트 「생활 기록」. 못 받았거나(서버 미지원·공유 막힘) 타임라인 탭이면 null 이라 숨긴다. */
     val lifeRecord: LifeRecord? = null,
+    /** 타임라인 「직접 기록」(그 주, 날짜 최신순). 리포트 탭·옛 서버·못 받음이면 빈 목록. */
+    val notes: List<SymptomNoteDto> = emptyList(),
 ) {
     val id: Int get() = offset
 

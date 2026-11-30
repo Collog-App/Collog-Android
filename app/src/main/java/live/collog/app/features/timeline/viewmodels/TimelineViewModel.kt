@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +27,8 @@ import live.collog.app.features.timeline.models.TimelineWeekPage
 import live.collog.app.features.timeline.models.WeekBounds
 import live.collog.app.features.timeline.models.WeeklySpeechHistory
 import live.collog.app.features.timeline.models.fromBundle
+import live.collog.app.features.timeline.models.observedDate
+import live.collog.app.shared.models.NoteCategory
 import live.collog.app.shared.components.chart.TrendSeries
 import live.collog.app.shared.components.chart.from
 import live.collog.app.shared.services.AppEventCode
@@ -34,6 +37,7 @@ import live.collog.app.shared.services.api.ApiError
 import live.collog.app.shared.services.api.BaselineDto
 import live.collog.app.shared.services.api.CallSummaryDto
 import live.collog.app.shared.services.api.CollogApi
+import live.collog.app.shared.services.api.SymptomNoteDto
 
 /** iOS `TimelineViewModel`: 주 단위 페이지(리포트와 통화 기록)를 가족 구성원별로(나도 포함) 불러온다. */
 class TimelineViewModel(selectedTabIndex: Int = 1) {
@@ -60,6 +64,10 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
 
     /** 무료로 잠긴 타임라인 탭의 「최근 통화」(11-28 용진 결정). */
     var recentCalls by mutableStateOf<RecentCallsState>(RecentCallsState.Loading)
+        private set
+
+    /** 서버가 직접 기록을 안다. 옛 서버(404)면 false 라 「직접 기록」 버튼을 숨긴다. */
+    var notesSupported by mutableStateOf(true)
         private set
 
     /** 무료로 잠긴 리포트 탭 맨 위의 응급 안내(최근 14일). 없거나 못 받으면 빈 목록이라 그리지 않는다. */
@@ -516,6 +524,7 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
                 page = if (e.isNotShared) page.copy(timelineNotShared = true) else page.copy(timelineError = e.message)
             }
             if (selectedTabIndex == 0) page = page.copy(lifeRecord = lifeRecord(api, parentId, bounds))
+            if (selectedTabIndex == 1 && notesSupported && !page.timelineNotShared) page = page.copy(notes = notes(api, parentId, bounds))
             if (generation != contentGeneration) return
             pages = pages + (offset to page.copy(isLoaded = true))
         } finally {
@@ -580,6 +589,57 @@ class TimelineViewModel(selectedTabIndex: Int = 1) {
             )
         } ?: return null
         return LifeRecord.from(dto, end, today)
+    }
+
+    /** 그 주의 직접 기록. 옛 서버(404)면 버튼을 숨기고, 그 밖의 실패는 빈 목록. */
+    private suspend fun notes(api: CollogApi, parentId: String, bounds: WeekBounds): List<SymptomNoteDto> = try {
+        api.symptomNotes(
+            parentId,
+            from = TimelineWeekPage.isoDate.format(bounds.start),
+            to = TimelineWeekPage.isoDate.format(bounds.end),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is ApiError.Server && e.status == 404) notesSupported = false
+        emptyList()
+    }
+
+    /**
+     * 「직접 기록」 저장(계획서 ④): 지금 고른 사람에게 남긴다. 성공하면 null, 실패하면 보일 문구.
+     * 동의 없음(409)·하루 50건(429)·날짜·글(422)은 서버 문구 그대로, 옛 서버(404)는 「아직 준비 중이에요」.
+     */
+    suspend fun addNote(environment: AppEnvironment, observedOn: LocalDate, category: NoteCategory, text: String): String? {
+        val parentId = selectedContact(environment)?.userId ?: return "요청을 처리하지 못했어요"
+        val note = try {
+            environment.api.createSymptomNote(parentId, TimelineWeekPage.isoDate.format(observedOn), category.rawValue, text.trim())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return if (e is ApiError.Server && e.status == 404) "아직 준비 중이에요" else e.message ?: "요청을 처리하지 못했어요"
+        }
+        if (parentId != selectedContact(environment)?.userId) return null
+        val date = note.observedDate ?: observedOn
+        pages = pages.mapValues { (offset, page) ->
+            val bounds = TimelineWeekPage.bounds(offset)
+            if (!page.isLoaded || date !in bounds.start..bounds.end) return@mapValues page
+            // 같은 날이면 방금 쓴 것이 먼저(서버 순서: 날짜 최신순 → 쓴 시각 최신순)
+            page.copy(notes = (listOf(note) + page.notes).sortedByDescending { it.observedOn })
+        }
+        return null
+    }
+
+    /** 내 직접 기록 지우기. 이미 없으면(404) 지운 것으로 본다. 실패하면 false 라 그대로 둔다. */
+    suspend fun deleteNote(environment: AppEnvironment, note: SymptomNoteDto): Boolean {
+        try {
+            environment.api.deleteSymptomNote(note.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!(e is ApiError.Server && e.status == 404)) return false
+        }
+        pages = pages.mapValues { (_, page) -> page.copy(notes = page.notes.filterNot { it.id == note.id }) }
+        return true
     }
 
     /** 새 피그마 「평소 N분」: 분석된 최근 통화(최대 10건)의 평균 길이. 3건 미만이면 null. */

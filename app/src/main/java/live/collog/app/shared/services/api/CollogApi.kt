@@ -222,6 +222,27 @@ class CollogApi(val client: CollogApiClient) {
             ApiEndpoint(path = "/v1/parents/$parentId/signals", query = listOf("filter" to filter)),
         ).signals
 
+    /** 직접 기록(날짜 최신순). [from]·[to]는 "YYYY-MM-DD". 공유를 껐으면 403, 옛 서버는 404. */
+    suspend fun symptomNotes(parentId: String, from: String, to: String): List<SymptomNoteDto> =
+        client.send<SymptomNotesResponse>(
+            ApiEndpoint(path = "/v1/parents/$parentId/symptom-notes", query = listOf("from" to from, "to" to to)),
+        ).notes
+
+    /** 동의가 없으면 409, 하루 50건이 넘으면 429, 날짜·글이 맞지 않으면 422(모두 서버 문구를 그대로 보인다). */
+    suspend fun createSymptomNote(parentId: String, observedOn: String, category: String, text: String): SymptomNoteDto =
+        client.send(
+            ApiEndpoint(
+                path = "/v1/parents/$parentId/symptom-notes",
+                method = HttpMethod.POST,
+                body = body(SymptomNoteCreateBody(observedOn, category, text)),
+            ),
+        )
+
+    /** 내가 쓴 메모만 지운다(204). 남의 것이거나 없으면 404. */
+    suspend fun deleteSymptomNote(noteId: String) {
+        client.sendRaw(ApiEndpoint(path = "/v1/symptom-notes/$noteId", method = HttpMethod.DELETE))
+    }
+
     /** 진료 전 1페이지 요약. [days]는 14·30·90. 리포트처럼 무료면 402, 공유를 껐으면 403, 옛 서버는 404. */
     suspend fun visitSummary(parentId: String, days: Int): VisitSummaryDto =
         client.send(ApiEndpoint(path = "/v1/parents/$parentId/visit-summary", query = listOf("days" to days.toString())))

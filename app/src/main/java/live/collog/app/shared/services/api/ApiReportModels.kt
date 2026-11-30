@@ -319,3 +319,26 @@ data class VisitNoteDto(
     val text: String = "",
     val authorName: String? = null,
 )
+
+/**
+ * 직접 기록(계획서 ④, `GET·POST /v1/parents/{id}/symptom-notes`). 타임라인 공유 범위를 따른다.
+ * [observedOn]은 서울 날짜 "YYYY-MM-DD", [mine]은 내가 쓴 메모(지울 수 있다), [authorName]은 쓴 사람 닉네임 또는 이름.
+ */
+@Serializable
+data class SymptomNoteDto(
+    val id: String,
+    val parentId: String = "",
+    val authorId: String = "",
+    val authorName: String? = null,
+    val observedOn: String,
+    val category: String = "OTHER",
+    val text: String = "",
+    val createdAt: String? = null,
+    val mine: Boolean = false,
+)
+
+@Serializable
+data class SymptomNotesResponse(val notes: List<SymptomNoteDto> = emptyList())
+
+@Serializable
+data class SymptomNoteCreateBody(val observedOn: String, val category: String, val text: String)
