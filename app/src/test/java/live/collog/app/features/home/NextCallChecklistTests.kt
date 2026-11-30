@@ -27,8 +27,16 @@ class NextCallChecklistTests {
     private val start = Instant.parse("2026-11-29T14:50:00Z") // 서울 11월 29일 23:50
     private val end = Instant.parse("2026-11-29T15:05:00Z") // 서울 11월 30일 00:05
 
-    private fun call(id: String = "c1", state: String = "ANALYZED", startedAt: Instant = start, endedAt: Instant? = end) =
-        CallSummaryDto(callId = id, parentId = "mom", state = state, startedAt = startedAt, endedAt = endedAt, durationSec = 900, recorded = true)
+    private fun call(
+        id: String = "c1",
+        state: String = "ANALYZED",
+        startedAt: Instant = start,
+        endedAt: Instant? = end,
+        childId: String? = null,
+    ) = CallSummaryDto(
+        callId = id, parentId = "mom", childId = childId, state = state, startedAt = startedAt, endedAt = endedAt,
+        durationSec = 900, recorded = true,
+    )
 
     private fun extraction(symptom: String? = null, medication: String? = null, activity: String? = null, sleep: String? = null) =
         ExtractionDto("c1", "OK", symptom = symptom, medication = medication, activity = activity, sleep = sleep)
@@ -76,6 +84,7 @@ class NextCallChecklistTests {
                 call("c1"),
                 call("processing", state = "PROCESSING", startedAt = end, endedAt = null),
             ),
+            userId = "me",
         )
         assertEquals("c1", latest?.callId)
 
@@ -85,7 +94,25 @@ class NextCallChecklistTests {
 
         assertNull(NextCallChecklist.from(call(state = "ANALYSIS_EXCLUDED"), extraction(sleep = "잠"), emptyList()))
         assertNull(NextCallChecklist.from(latest, extraction(), emptyList()))
-        assertNull(NextCallChecklist.latestAnalyzed(listOf(call(state = "ENDED"))))
+        assertNull(NextCallChecklist.latestAnalyzed(listOf(call(state = "ENDED")), userId = "me"))
+    }
+
+    @Test
+    fun onlyCallsIJoinedAreTheSource() {
+        val later = start.plusSeconds(86_400)
+        val calls = listOf(
+            // 더 최근이지만 엄마와 아빠 사이 통화: 추출이 나에게 열리지 않는다(403)
+            call("others", startedAt = later, endedAt = later.plusSeconds(600), childId = "dad"),
+            call("mine", childId = "me"),
+        )
+        assertEquals("mine", NextCallChecklist.latestAnalyzed(calls, userId = "me")?.callId)
+        // 내가 분석 대상(parentId)인 통화도 내가 낀 통화
+        assertEquals("c1", NextCallChecklist.latestAnalyzed(listOf(call().copy(parentId = "me", childId = "mom")), "me")?.callId)
+        // 상대를 모르는 옛 응답은 본다
+        assertEquals("old", NextCallChecklist.latestAnalyzed(listOf(call("old")), userId = "me")?.callId)
+        // 내가 낀 통화가 없으면 카드 없음
+        assertNull(NextCallChecklist.latestAnalyzed(calls.take(1), userId = "me"))
+        assertNull(NextCallChecklist.latestAnalyzed(listOf(call("mine", childId = "me")), userId = null))
     }
 
     @Test
@@ -125,8 +152,10 @@ class NextCallChecklistTests {
 
     private val mom = FamilyContact("m1", "mom", "엄마", "MOTHER", "어머니")
 
+    // 엄마와 아빠 사이 더 최근 통화(c2)는 건너뛰고 내가 낀 c1 을 고른다
     private val callsJson =
-        """{"calls":[{"callId":"c1","parentId":"mom","state":"ANALYZED","startedAt":"2026-11-29T14:50:00Z","endedAt":"2026-11-29T15:05:00Z","durationSec":900,"recorded":true}]}"""
+        """{"calls":[{"callId":"c2","parentId":"mom","childId":"dad","state":"ANALYZED","startedAt":"2026-11-30T01:00:00Z","endedAt":"2026-11-30T01:10:00Z","durationSec":600,"recorded":true},""" +
+            """{"callId":"c1","parentId":"mom","childId":"me","state":"ANALYZED","startedAt":"2026-11-29T14:50:00Z","endedAt":"2026-11-29T15:05:00Z","durationSec":900,"recorded":true}]}"""
 
     @Test
     fun homeBuildsTheCardFromTheCallsItAlreadyHas() = runTest {
@@ -155,6 +184,8 @@ class NextCallChecklistTests {
             val checklist = model.nextCall
             assertNotNull(checklist)
             assertEquals(listOf("signal", "symptom"), checklist!!.items.map { it.key })
+            assertEquals("c1", checklist.callId)
+            assertTrue(fixture.paths.none { it == "/v1/calls/c2/extraction" })
             // 통화 목록은 다시 받지 않는다
             assertTrue(fixture.paths.none { it.endsWith("/calls") })
         } finally {

@@ -41,7 +41,7 @@ fun ActiveCallScreen(callCenter: CallCenter, call: CallCenter.ActiveCall) {
             val peerId = call.peerId ?: return@LaunchedEffect
             if (environment.settings.isGuestMode || !environment.session.isAuthenticated) return@LaunchedEffect
             lastChecklist = try {
-                NextCallChecklist.load(environment.api, peerId, environment.api.calls(peerId))
+                NextCallChecklist.load(environment.api, peerId, environment.api.calls(peerId), environment.session.user?.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

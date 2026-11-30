@@ -211,7 +211,7 @@ class HomeViewModel {
         val checklist = when {
             environment.settings.isGuestMode -> NextCallChecklist.sample(contact)
             !environment.session.isAuthenticated -> null
-            else -> contact?.userId?.let { NextCallChecklist.load(environment.api, it, recentCalls) }
+            else -> contact?.userId?.let { NextCallChecklist.load(environment.api, it, recentCalls, environment.session.user?.id) }
         }
         if (nextCallGeneration == generation) nextCall = checklist
     }

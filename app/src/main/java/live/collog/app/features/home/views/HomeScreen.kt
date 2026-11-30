@@ -192,7 +192,7 @@ private fun HomeRoot(viewModel: HomeViewModel) {
 
     LaunchedEffect(Unit) { refresh() }
     // 「다음 통화에 확인할 것」: 첫 읽기가 끝난 뒤, 그리고 새 분석 통화가 생기면 다시 만든다
-    val latestAnalyzedCallId = NextCallChecklist.latestAnalyzed(viewModel.recentCalls)?.callId
+    val latestAnalyzedCallId = NextCallChecklist.latestAnalyzed(viewModel.recentCalls, environment.session.user?.id)?.callId
     LaunchedEffect(selectedContact?.id, latestAnalyzedCallId, viewModel.isLoaded, isGuest) {
         if (viewModel.isLoaded) viewModel.loadNextCall(environment, selectedContact)
     }

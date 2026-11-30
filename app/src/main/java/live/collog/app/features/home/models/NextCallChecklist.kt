@@ -58,9 +58,13 @@ data class NextCallChecklist(val callId: String, val callDate: LocalDate, val it
             }
         }
 
-        /** 가장 최근에 끝난 분석된 통화. */
-        fun latestAnalyzed(calls: List<CallSummaryDto>): CallSummaryDto? =
-            calls.filter { it.isAnalyzed }.maxByOrNull { it.endedAt ?: it.startedAt }
+        /**
+         * 가장 최근에 끝난 분석된 통화. 통화별 분석(추출)은 통화한 두 사람에게만 열려(다른 사람은 403) [userId](나)가
+         * 건 사람이거나 받은 사람인 통화만 본다. 상대를 보내지 않는 옛 응답(`childId` 없음)은 본다(iOS 와 같다).
+         */
+        fun latestAnalyzed(calls: List<CallSummaryDto>, userId: String?): CallSummaryDto? =
+            calls.filter { it.isAnalyzed && (it.childId == null || (userId != null && userId in listOf(it.parentId, it.childId))) }
+                .maxByOrNull { it.endedAt ?: it.startedAt }
 
         /** 분석된 통화가 아니거나 줄이 0개면 null(카드를 숨긴다). 통화 날짜는 서울 날짜. */
         fun from(call: CallSummaryDto, extraction: ExtractionDto?, signals: List<SignalDto>): NextCallChecklist? {
@@ -79,11 +83,11 @@ data class NextCallChecklist(val callId: String, val callDate: LocalDate, val it
         }
 
         /**
-         * [calls](그 사람의 통화 목록)에서 가장 최근 분석된 통화를 골라 추출과 신호를 읽는다.
+         * [calls](그 사람의 통화 목록)에서 내가 낀 가장 최근 분석된 통화를 골라 추출과 신호를 읽는다.
          * 신호는 PROMOTED(무료면 402 라 건너뜀)와 ACUTE(무료도 열림)를 같이 받는다. 무엇이든 실패하면 그 부분 없이 만든다.
          */
-        suspend fun load(api: CollogApi, parentId: String, calls: List<CallSummaryDto>): NextCallChecklist? {
-            val call = latestAnalyzed(calls) ?: return null
+        suspend fun load(api: CollogApi, parentId: String, calls: List<CallSummaryDto>, userId: String?): NextCallChecklist? {
+            val call = latestAnalyzed(calls, userId) ?: return null
             return coroutineScope {
                 val extraction = async { orNull { api.extraction(call.callId) } }
                 val signals = async { signals(api, parentId) }
