@@ -47,6 +47,7 @@ import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.shared.services.AppEventCode
 import live.collog.app.shared.ui.pressable
 import live.collog.app.shared.ui.designsystem.SpecColors
+import live.collog.app.shared.ui.designsystem.phraseLineBreaks
 import live.collog.app.shared.ui.designsystem.specText
 import live.collog.app.shared.ui.designsystem.CollogIcon
 import live.collog.app.shared.ui.designsystem.CollogType
@@ -282,7 +283,7 @@ private fun FollowUpList(lines: List<String>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 41.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(NextCallChecklist.CONTINUE_TITLE, style = specText(Pretendard.Regular, 14f, SpecColors.muted))
         lines.forEach { line ->
-            Text("· $line", style = specText(Pretendard.Medium, 13f, Color.White.copy(alpha = 0.85f)))
+            Text("· $line", style = specText(Pretendard.Medium, 13f, Color.White.copy(alpha = 0.85f)).phraseLineBreaks())
         }
     }
 }

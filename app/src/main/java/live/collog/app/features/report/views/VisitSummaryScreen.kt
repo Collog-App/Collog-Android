@@ -52,6 +52,7 @@ import live.collog.app.shared.ui.designsystem.Pretendard
 import live.collog.app.shared.ui.designsystem.Spacing
 import live.collog.app.shared.ui.designsystem.SpecColors
 import live.collog.app.shared.ui.designsystem.specCard
+import live.collog.app.shared.ui.designsystem.phraseLineBreaks
 import live.collog.app.shared.ui.designsystem.specText
 import live.collog.app.shared.ui.pressable
 
@@ -72,7 +73,7 @@ fun VisitSummaryCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
         Text(
             "진료 때 의사 선생님께 보여드릴 수 있게 최근 통화 이야기를 정리해요",
-            style = specText(Pretendard.Regular, 13f, SpecColors.sub).copy(lineHeight = 20.sp),
+            style = specText(Pretendard.Regular, 13f, SpecColors.sub).copy(lineHeight = 20.sp).phraseLineBreaks(),
         )
         Spacer(Modifier.height(16.dp))
         GreenButton("진료 전 요약 보기", onClick = onOpen)
@@ -212,7 +213,7 @@ private fun SummaryContent(summary: VisitSummary) {
     if (summary.disclaimer.isNotBlank()) {
         Text(
             summary.disclaimer,
-            style = specText(Pretendard.Regular, 12f, SpecColors.muted).copy(lineHeight = 18.sp),
+            style = specText(Pretendard.Regular, 12f, SpecColors.muted).copy(lineHeight = 18.sp).phraseLineBreaks(),
             modifier = Modifier.padding(horizontal = Spacing.x1),
         )
     }
@@ -231,7 +232,7 @@ private fun Section(title: String, background: Color = Color.White, content: @Co
 
 @Composable
 private fun Line(text: String, color: Color = SpecColors.ink) {
-    Text(text, style = specText(Pretendard.Regular, 14f, color).copy(lineHeight = 21.sp))
+    Text(text, style = specText(Pretendard.Regular, 14f, color).copy(lineHeight = 21.sp).phraseLineBreaks())
 }
 
 @Composable

@@ -37,6 +37,7 @@ import live.collog.app.features.home.models.NextCallItem
 import live.collog.app.shared.ui.designsystem.Pretendard
 import live.collog.app.shared.ui.designsystem.SpecColors
 import live.collog.app.shared.ui.designsystem.specCard
+import live.collog.app.shared.ui.designsystem.phraseLineBreaks
 import live.collog.app.shared.ui.designsystem.specText
 import live.collog.app.shared.ui.pressable
 
@@ -71,7 +72,7 @@ fun NextCallCard(checklist: NextCallChecklist, name: String, modifier: Modifier 
         }
         if (!isCollapsed) {
             Spacer(Modifier.height(6.dp))
-            Text(checklist.subtitle(name), style = specText(Pretendard.Regular, 12f, SpecColors.muted))
+            Text(checklist.subtitle(name), style = specText(Pretendard.Regular, 12f, SpecColors.muted).phraseLineBreaks())
             Spacer(Modifier.height(6.dp))
             checklist.items.forEach { item ->
                 CheckRow(item, checks.isChecked(checklist.callId, item)) { checked ->
@@ -107,7 +108,7 @@ private fun CheckRow(item: NextCallItem, checked: Boolean, onChange: (Boolean) -
         Text(
             item.text,
             Modifier.weight(1f).padding(vertical = 8.dp),
-            style = specText(Pretendard.Medium, 13f, if (checked) SpecColors.muted else SpecColors.ink),
+            style = specText(Pretendard.Medium, 13f, if (checked) SpecColors.muted else SpecColors.ink).phraseLineBreaks(),
         )
     }
 }

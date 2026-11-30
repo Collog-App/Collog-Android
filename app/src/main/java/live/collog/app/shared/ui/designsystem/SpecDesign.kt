@@ -15,6 +15,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +58,13 @@ object SpecColors {
     /** 10~12 전화 대상 선택 바탕. */
     val launcherScrim = Color(0xFFF2F3F3).copy(alpha = 0.99f)
 }
+
+/**
+ * 한국어 낱말이 줄 끝에서 쪼개지지 않게 어절 단위로 줄을 바꾼다(Android 13 이상에서 적용).
+ * 어절 줄바꿈은 글자의 언어가 한국어일 때만 먹으므로 기기 언어와 상관없이 한국어로 지정한다(문구는 한국어뿐).
+ */
+fun TextStyle.phraseLineBreaks(): TextStyle =
+    copy(localeList = LocaleList("ko-KR"), lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase))
 
 /** 새 피그마 글자: 줄 높이 글자 크기의 약 1.19배, 자간 0. */
 fun specText(weight: Pretendard, size: Float, color: Color = SpecColors.ink): TextStyle =

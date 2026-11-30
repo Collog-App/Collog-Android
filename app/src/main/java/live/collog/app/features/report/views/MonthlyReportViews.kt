@@ -30,6 +30,7 @@ import live.collog.app.shared.components.spec.SpecStatRow
 import live.collog.app.shared.ui.designsystem.Pretendard
 import live.collog.app.shared.ui.designsystem.SpecColors
 import live.collog.app.shared.ui.designsystem.SpecDivider
+import live.collog.app.shared.ui.designsystem.phraseLineBreaks
 import live.collog.app.shared.ui.designsystem.specCard
 import live.collog.app.shared.ui.designsystem.specText
 
@@ -40,7 +41,7 @@ private val DayShape = RoundedCornerShape(10.dp)
 @Composable
 fun MonthlySummaryCard(report: MonthlyReport, modifier: Modifier = Modifier) {
     Column(modifier.specCard(padding = 20.dp)) {
-        Text(report.summary, style = specText(Pretendard.Bold, 18f).copy(lineHeight = 25.sp))
+        Text(report.summary, style = specText(Pretendard.Bold, 18f).copy(lineHeight = 25.sp).phraseLineBreaks())
         Spacer(Modifier.height(18.dp))
         SpecDivider()
         Spacer(Modifier.height(16.dp))

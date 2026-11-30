@@ -20,13 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import kotlinx.coroutines.launch
 import live.collog.app.features.settings.views.components.SettingsAlert
 import live.collog.app.features.timeline.models.SymptomNoteInput
@@ -57,6 +59,7 @@ import live.collog.app.shared.ui.designsystem.Pretendard
 import live.collog.app.shared.ui.designsystem.SpecColors
 import live.collog.app.shared.ui.designsystem.pretendardPlain
 import live.collog.app.shared.ui.designsystem.specCard
+import live.collog.app.shared.ui.designsystem.phraseLineBreaks
 import live.collog.app.shared.ui.designsystem.specText
 import live.collog.app.shared.ui.pressable
 
@@ -99,7 +102,7 @@ fun SymptomNoteCard(note: SymptomNoteDto, onDelete: () -> Unit, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(note.caption(), style = specText(Pretendard.SemiBold, 12f, SpecColors.green))
-        Text(note.text, style = specText(Pretendard.Regular, 14f).copy(lineHeight = 22.sp))
+        Text(note.text, style = specText(Pretendard.Regular, 14f).copy(lineHeight = 22.sp).phraseLineBreaks())
     }
     if (confirming) {
         SettingsAlert(
@@ -227,19 +230,31 @@ fun SymptomNoteSheet(
     }
 
     if (picksDate) {
-        // DatePicker 는 UTC 자정 밀리초로 날짜를 다룬다
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
-            yearRange = SymptomNoteInput.earliest(today).year..today.year,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    SymptomNoteInput.isSelectable(utcDate(utcTimeMillis), today)
-
-                override fun isSelectableYear(year: Int): Boolean = year in SymptomNoteInput.earliest(today).year..today.year
-            },
+        // DatePicker 는 UTC 자정 밀리초로 날짜를 다룬다. 기기 언어와 상관없이 한국어 달력(문구는 한국어뿐), 색은 앱 초록
+        val colors = DatePickerDefaults.colors(
+            containerColor = Color.White,
+            selectedDayContainerColor = SpecColors.green,
+            todayDateBorderColor = SpecColors.green,
+            todayContentColor = SpecColors.green,
+            selectedYearContainerColor = SpecColors.green,
+            currentYearContentColor = SpecColors.green,
         )
+        val state = remember {
+            DatePickerState(
+                locale = Locale.KOREAN,
+                initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+                yearRange = SymptomNoteInput.earliest(today).year..today.year,
+                selectableDates = object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                        SymptomNoteInput.isSelectable(utcDate(utcTimeMillis), today)
+
+                    override fun isSelectableYear(year: Int): Boolean = year in SymptomNoteInput.earliest(today).year..today.year
+                },
+            )
+        }
         DatePickerDialog(
             onDismissRequest = { picksDate = false },
+            colors = colors,
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let(::utcDate)?.takeIf { SymptomNoteInput.isSelectable(it, today) }?.let { date = it }
@@ -251,7 +266,7 @@ fun SymptomNoteSheet(
                     Text("취소", style = pretendardPlain(Pretendard.Medium, 16f, CollogColors.blue600))
                 }
             },
-        ) { DatePicker(state, title = null, headline = null, showModeToggle = false) }
+        ) { DatePicker(state, title = null, headline = null, showModeToggle = false, colors = colors) }
     }
 }
 
