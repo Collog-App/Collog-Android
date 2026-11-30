@@ -49,6 +49,18 @@ data class VisitSummary(
         const val NO_SIGNALS = "눈에 띄는 변화 신호는 없었어요"
         const val EMPTY = "이 기간에 정리할 통화 이야기가 아직 없어요"
 
+        /**
+         * 진료 전 요약 표시 전용: 질환 고르는 화면에서 빠진 옛 코드(iOS 는 아직 쓴다)의 이름.
+         * 가족끼리 앱이 달라도 이름이 빠지지 않게 할 뿐, 고를 수 있는 질환([HealthCondition])은 바꾸지 않는다.
+         */
+        internal val legacyConditionTitles = mapOf(
+            "DIABETES" to "당뇨",
+            "HYPERTENSION" to "고혈압",
+            "DYSLIPIDEMIA" to "이상지질혈증",
+            "ASTHMA" to "천식",
+            "OBESITY" to "비만",
+        )
+
         private val categories = listOf("symptom" to "증상", "medication" to "복약", "sleep" to "수면", "activity" to "활동")
 
         fun from(dto: VisitSummaryDto, name: String, relation: String): VisitSummary {
@@ -57,9 +69,9 @@ data class VisitSummary(
                 name = name,
                 relation = relation,
                 periodText = "${dayText(dto.from)} ~ ${dayText(dto.to)}",
-                // 서버는 프로필 질환 코드(FORGETFULNESS 등)를 준다. 모르는 코드(예전 값)는 뺀다
+                // 서버는 프로필 질환 코드(FORGETFULNESS 등)를 준다. 옛 코드는 표시용 이름으로, 그래도 모르는 코드는 뺀다
                 conditionsText = dto.conditions
-                    .mapNotNull { HealthCondition.from(it)?.title }
+                    .mapNotNull { HealthCondition.from(it)?.title ?: legacyConditionTitles[it] }
                     .takeIf { it.isNotEmpty() }
                     ?.joinToString(" · "),
                 // 통화가 한 건도 없으면 칸째 비운다(모든 칸이 비었는지 가를 때도 쓴다)

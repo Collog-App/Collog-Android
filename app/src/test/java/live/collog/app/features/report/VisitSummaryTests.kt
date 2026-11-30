@@ -7,6 +7,7 @@ import live.collog.app.features.report.models.VisitPdfFit
 import live.collog.app.features.report.models.VisitSummary
 import live.collog.app.features.report.viewmodels.VisitSummaryState
 import live.collog.app.features.report.viewmodels.VisitSummaryViewModel
+import live.collog.app.shared.models.HealthCondition
 import live.collog.app.shared.services.api.CollogJson
 import live.collog.app.shared.services.api.VisitSummaryDto
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ class VisitSummaryTests {
     private val full =
         """
         {"parentId":"mom","from":"2026-07-31","to":"2026-08-29","days":30,"generatedAt":"2026-08-29T03:00:00+00:00",
-        "conditions":["FORGETFULNESS","DIABETES","RHINITIS"],
+        "conditions":["FORGETFULNESS","CANCER_X","RHINITIS"],
         "callStats":{"callCount":11,"totalDurationSec":7080,"analyzedCallCount":8},
         "signals":[{"date":"2026-08-12","text":"말 사이 쉼이 4주째 길어지고 있어요","acute":false},{"date":"2026-08-10","text":" ","acute":true}],
         "items":{"symptom":[{"date":"2026-08-25","text":"요즘 기침이 좀 나네","callId":"c1"}],"medication":[],"sleep":[],
@@ -40,7 +41,7 @@ class VisitSummaryTests {
 
         assertEquals("진료 전 요약 — 엄마", summary.title)
         assertEquals("7월 31일 ~ 8월 29일", summary.periodText)
-        // 코드를 한글 이름으로, 모르는 코드(예전 DIABETES)는 뺀다
+        // 코드를 한글 이름으로, 모르는 코드는 뺀다
         assertEquals("건망증 · 비염", summary.conditionsText)
         assertEquals("통화 11건 · 총 118분 · 분석 8건", summary.callStatsText)
         // 글이 빈 신호는 뺀다
@@ -60,10 +61,22 @@ class VisitSummaryTests {
     }
 
     @Test
+    fun legacyConditionCodesStillShowTheirNamesForDisplayOnly() {
+        val dto = decode(
+            """{"from":"2026-11-01","to":"2026-11-30",
+            "conditions":["HYPERTENSION","DIABETES","DYSLIPIDEMIA","ASTHMA","OBESITY","FORGETFULNESS"]}""",
+        )
+        assertEquals("고혈압 · 당뇨 · 이상지질혈증 · 천식 · 비만 · 건망증", VisitSummary.from(dto, "엄마", "어머니").conditionsText)
+        // 질환 고르는 화면의 선택지는 그대로 새 셋뿐
+        assertEquals(listOf("FORGETFULNESS", "RESPIRATORY", "RHINITIS"), HealthCondition.entries.map { it.rawValue })
+        assertNull(HealthCondition.from("DIABETES"))
+    }
+
+    @Test
     fun emptyPeriodIsEmptyAndHidesZeroRepeats() {
         val dto = decode(
             """
-            {"from":"2026-11-17","to":"2026-11-30","days":14,"conditions":["DIABETES"],
+            {"from":"2026-11-17","to":"2026-11-30","days":14,"conditions":["UNKNOWN"],
             "callStats":{"callCount":0,"totalDurationSec":0,"analyzedCallCount":0},
             "signals":[],"items":{"symptom":[],"medication":[],"sleep":[],"activity":[]},"notes":[],
             "repeatCount":0,"safetyNotices":[],"disclaimer":"참고 자료예요."}

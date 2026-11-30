@@ -118,6 +118,8 @@ object VisitSummaryPdf {
         }
 
         fun draw(canvas: Canvas, summary: VisitSummary, today: LocalDate) {
+            // 페이지는 기본이 투명이라 어두운 미리보기에서 글이 안 보인다. 먼저 흰색으로 채운다
+            canvas.drawColor(Color.WHITE)
             val parts = parts(summary)
             val footer = listOf(
                 Block(summary.disclaimer, note, 0f),
