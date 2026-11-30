@@ -19,7 +19,7 @@ data class VisitSummary(
     val relation: String,
     /** 「7월 31일 ~ 8월 29일」 */
     val periodText: String,
-    /** 등록 질환(「건망증 · 비염」). 없으면 null. */
+    /** 등록 질환(「건망증 · 비염」). 없거나 모르는 코드뿐이면 null. */
     val conditionsText: String?,
     /** 「통화 11건 · 총 118분 · 분석 8건」. 서버가 보내지 않으면 null. */
     val callStatsText: String?,
@@ -57,9 +57,9 @@ data class VisitSummary(
                 name = name,
                 relation = relation,
                 periodText = "${dayText(dto.from)} ~ ${dayText(dto.to)}",
+                // 서버는 프로필 질환 코드(FORGETFULNESS 등)를 준다. 모르는 코드(예전 값)는 뺀다
                 conditionsText = dto.conditions
-                    .map { HealthCondition.from(it)?.title ?: it }
-                    .filter { it.isNotBlank() }
+                    .mapNotNull { HealthCondition.from(it)?.title }
                     .takeIf { it.isNotEmpty() }
                     ?.joinToString(" · "),
                 // 통화가 한 건도 없으면 칸째 비운다(모든 칸이 비었는지 가를 때도 쓴다)

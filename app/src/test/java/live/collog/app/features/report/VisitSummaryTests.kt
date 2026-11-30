@@ -20,7 +20,7 @@ class VisitSummaryTests {
     private val full =
         """
         {"parentId":"mom","from":"2026-07-31","to":"2026-08-29","days":30,"generatedAt":"2026-08-29T03:00:00+00:00",
-        "conditions":["FORGETFULNESS","경도인지장애"],
+        "conditions":["FORGETFULNESS","DIABETES","RHINITIS"],
         "callStats":{"callCount":11,"totalDurationSec":7080,"analyzedCallCount":8},
         "signals":[{"date":"2026-08-12","text":"말 사이 쉼이 4주째 길어지고 있어요","acute":false},{"date":"2026-08-10","text":" ","acute":true}],
         "items":{"symptom":[{"date":"2026-08-25","text":"요즘 기침이 좀 나네","callId":"c1"}],"medication":[],"sleep":[],
@@ -40,7 +40,8 @@ class VisitSummaryTests {
 
         assertEquals("진료 전 요약 — 엄마", summary.title)
         assertEquals("7월 31일 ~ 8월 29일", summary.periodText)
-        assertEquals("건망증 · 경도인지장애", summary.conditionsText)
+        // 코드를 한글 이름으로, 모르는 코드(예전 DIABETES)는 뺀다
+        assertEquals("건망증 · 비염", summary.conditionsText)
         assertEquals("통화 11건 · 총 118분 · 분석 8건", summary.callStatsText)
         // 글이 빈 신호는 뺀다
         assertEquals(listOf("8월 12일 · 말 사이 쉼이 4주째 길어지고 있어요"), summary.signals)
@@ -62,7 +63,7 @@ class VisitSummaryTests {
     fun emptyPeriodIsEmptyAndHidesZeroRepeats() {
         val dto = decode(
             """
-            {"from":"2026-11-17","to":"2026-11-30","days":14,"conditions":[],
+            {"from":"2026-11-17","to":"2026-11-30","days":14,"conditions":["DIABETES"],
             "callStats":{"callCount":0,"totalDurationSec":0,"analyzedCallCount":0},
             "signals":[],"items":{"symptom":[],"medication":[],"sleep":[],"activity":[]},"notes":[],
             "repeatCount":0,"safetyNotices":[],"disclaimer":"참고 자료예요."}
