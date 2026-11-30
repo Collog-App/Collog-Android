@@ -85,7 +85,8 @@ data class VisitSummary(
                 signals = dto.signals.filter { it.text.isNotBlank() }.map { "${dayText(it.date)} · ${it.text}" },
                 itemGroups = categories.mapNotNull { (key, title) ->
                     val lines = dto.items[key].orEmpty().filter { it.text.isNotBlank() }
-                        .map { "${dayText(it.date)} · \"${it.text}\"" }
+                        // 서버 추출값은 원문이 아니라 요약 문장이라 따옴표로 감싸지 않는다(실제 한 말로 읽히지 않게)
+                        .map { "${dayText(it.date)} · ${it.text}" }
                     if (lines.isEmpty()) null else VisitGroup(title, lines)
                 },
                 notes = dto.notes.filter { it.text.isNotBlank() }.map { note ->

@@ -49,8 +49,8 @@ class VisitSummaryTests {
         // 빈 범주는 소제목째 빠지고, 순서는 증상·복약·수면·활동
         assertEquals(
             listOf(
-                VisitGroup("증상", listOf("8월 25일 · \"요즘 기침이 좀 나네\"")),
-                VisitGroup("활동", listOf("8월 20일 · \"산책 다녀왔어\"")),
+                VisitGroup("증상", listOf("8월 25일 · 요즘 기침이 좀 나네")),
+                VisitGroup("활동", listOf("8월 20일 · 산책 다녀왔어")),
             ),
             summary.itemGroups,
         )
