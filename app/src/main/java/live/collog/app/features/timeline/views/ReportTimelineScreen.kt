@@ -58,6 +58,9 @@ import live.collog.app.features.report.models.SafetyNotice
 import live.collog.app.features.report.views.CallCalendarCard
 import live.collog.app.features.report.views.MonthlySummaryCard
 import live.collog.app.features.report.views.ReportContent
+import live.collog.app.features.report.views.VisitSummaryCard
+import live.collog.app.features.report.views.VisitSummaryRoute
+import live.collog.app.features.report.views.VisitSummaryScreen
 import live.collog.app.features.settings.views.FamilyMembersSettingsScreen
 import live.collog.app.features.timeline.models.CallTimelineEntry
 import live.collog.app.features.timeline.models.MonthlyReportPage
@@ -71,6 +74,7 @@ import live.collog.app.features.timeline.views.components.RecentCallList
 import live.collog.app.features.timeline.views.components.TimelineWeekHeader
 import live.collog.app.features.timeline.views.components.ViewerBadgeChip
 import live.collog.app.features.timeline.views.components.ViewerProfileHeader
+import live.collog.app.features.timeline.views.components.viewerRelationText
 import live.collog.app.features.timeline.views.components.WeekNavigator
 import live.collog.app.shared.components.emptystate.AnalysisEmptyAction
 import live.collog.app.shared.components.emptystate.AnalysisEmptyState
@@ -112,8 +116,8 @@ fun ReportTimelineScreen(initialTabIndex: Int = 1) {
         Box(Modifier.fillMaxSize()) {
             ReportTimelineRoot(initialTabIndex, onAccentChange = { accent = it })
 
-            val route = navigation.path.lastOrNull() as? CallAnalysisRoute
-            if (route != null) {
+            val route = navigation.path.lastOrNull()
+            if (route is CallAnalysisRoute || route is VisitSummaryRoute) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -121,7 +125,12 @@ fun ReportTimelineScreen(initialTabIndex: Int = 1) {
                         // 아래 탭 화면으로 터치가 새지 않게 막는다
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 ) {
-                    key(route) { CallAnalysisScreen(route.callId) }
+                    key(route) {
+                        when (route) {
+                            is CallAnalysisRoute -> CallAnalysisScreen(route.callId)
+                            is VisitSummaryRoute -> VisitSummaryScreen(route)
+                        }
+                    }
                 }
             }
         }
@@ -468,6 +477,25 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
         }
     }
 
+    /** 리포트 탭 맨 아래 「진료실에 가져갈 한 장」(계획서 ②). 「나」에도 보이고, 무료로 잠겼으면 결제 화면을 연다. */
+    @Composable
+    fun VisitCard() {
+        val contact = subjects.firstOrNull { it.id == viewModel.selectedContactId } ?: return
+        val isSelf = contact.id == TimelineViewModel.SelfContactId
+        // PDF 제목에 「나」 대신 내 이름을 쓴다
+        val name = if (isSelf) environment.session.user?.let { it.nickname ?: it.name } ?: contact.name else contact.name
+        VisitSummaryCard(
+            onOpen = {
+                if (isLocked) {
+                    billing.presentPaywall()
+                } else {
+                    navigation.push(VisitSummaryRoute(contact.userId, name, viewerRelationText(contact)))
+                }
+            },
+            modifier = Modifier.padding(horizontal = Spacing.x5).padding(top = Spacing.x3),
+        )
+    }
+
     @Composable
     fun WeekContent(page: TimelineWeekPage) {
         if (viewModel.selectedTabIndex == 1) TimelineEntries(page) else ReportPageContent(page)
@@ -562,6 +590,7 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
                 // 무료로 잠긴 탭(11-28 용진): 리포트 탭은 응급 안내를 맨 위에, 타임라인 탭은 잠금 안내 아래 「최근 통화」만
                 if (tab == MainTab.Report) SafetyNotices(viewModel.lockedSafetyNotices)
                 PremiumLockedState(onLearnMore = billing::presentPaywall)
+                if (tab == MainTab.Report) VisitCard()
                 if (tab == MainTab.Timeline) {
                     RecentCallList(
                         viewModel.recentCalls,
@@ -622,6 +651,8 @@ private fun ReportTimelineRoot(initialTabIndex: Int, onAccentChange: (ViewerAcce
 
                         if (month.isLoaded) MonthContent(month) else LoadingContent()
                     }
+
+                    VisitCard()
                 }
             }
         }

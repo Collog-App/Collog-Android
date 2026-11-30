@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 진료 전 요약 PDF 를 공유할 때만 앱 캐시의 visit-summary 폴더를 연다 -->
+<paths>
+    <cache-path name="visit_summary" path="visit-summary/" />
+</paths>

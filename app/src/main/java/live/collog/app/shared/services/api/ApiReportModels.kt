@@ -275,3 +275,42 @@ object MetricLabel {
         else -> ""
     }
 }
+
+/**
+ * `GET /v1/parents/{id}/visit-summary?days=14|30|90`: 진료 전 1페이지 요약(계획서 ②). 리포트와 같은 권한·프리미엄 검사(402·403).
+ * 날짜는 모두 통화가 끝난 서울 날짜 "YYYY-MM-DD", 목록은 최신순. 칸이 빠져 와도 깨지지 않게 기본값을 둔다.
+ */
+@Serializable
+data class VisitSummaryDto(
+    val parentId: String = "",
+    val from: String,
+    val to: String,
+    val days: Int = 30,
+    val conditions: List<String> = emptyList(),
+    val callStats: CallStatsDto? = null,
+    val signals: List<VisitEntryDto> = emptyList(),
+    /** symptom·medication·sleep·activity 마다 최대 20개. */
+    val items: Map<String, List<VisitEntryDto>> = emptyMap(),
+    val notes: List<VisitNoteDto> = emptyList(),
+    val repeatCount: Int = 0,
+    val safetyNotices: List<VisitEntryDto> = emptyList(),
+    val disclaimer: String = "",
+)
+
+/** 날짜 + 문장 한 줄(변화 신호·통화에서 나온 이야기·응급 관련 말씀). [acute]는 변화 신호에만. */
+@Serializable
+data class VisitEntryDto(
+    val date: String = "",
+    val text: String = "",
+    val acute: Boolean = false,
+    val callId: String? = null,
+)
+
+/** 진료 전 요약의 「가족이 적은 메모」(④ 직접 기록). [category]는 `SYMPTOM|MEDICATION|SLEEP|MEAL|MEMORY|OTHER`. */
+@Serializable
+data class VisitNoteDto(
+    val date: String = "",
+    val category: String = "",
+    val text: String = "",
+    val authorName: String? = null,
+)
