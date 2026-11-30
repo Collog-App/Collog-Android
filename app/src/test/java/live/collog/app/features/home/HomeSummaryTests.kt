@@ -6,7 +6,6 @@ import kotlinx.coroutines.test.runTest
 import live.collog.app.TestEnvironment
 import live.collog.app.features.home.models.FamilyContact
 import live.collog.app.features.home.models.FamilyHealthSummary
-import live.collog.app.features.home.models.HealthFeedback
 import live.collog.app.features.home.models.fromDto
 import live.collog.app.features.home.viewmodels.HomeViewModel
 import live.collog.app.features.home.views.changeRate
@@ -95,7 +94,6 @@ class HomeSummaryTests {
             val model = HomeViewModel()
             model.refresh(fixture.environment, contact = mom)
             assertEquals(1, model.healthSummary?.conversationGroups?.size)
-            assertEquals(1, model.healthFeedback?.followUps?.size)
             assertNull(model.loadError)
             assertTrue(model.isLoaded)
             assertTrue(model.lastCallAt.isEmpty())
@@ -184,7 +182,6 @@ class HomeSummaryTests {
             assertFalse(model.reportNotShared)
             assertNull(model.loadError)
             assertNull(model.healthSummary)
-            assertNull(model.healthFeedback)
             assertEquals(1, model.recentCalls.size)
         } finally {
             fixture.cleanUp()
@@ -223,7 +220,6 @@ class HomeSummaryTests {
 
             assertTrue(model.reportPremiumRequired)
             assertNull(model.healthSummary)
-            assertNull(model.healthFeedback)
             assertNull(model.loadError)
         } finally {
             fixture.cleanUp()
@@ -246,7 +242,6 @@ class HomeSummaryTests {
             assertTrue(model.reportNotShared)
             assertTrue(model.callsNotShared)
             assertNull(model.healthSummary)
-            assertNull(model.healthFeedback)
             assertTrue(model.recentCalls.isEmpty())
             assertTrue(model.isLoaded)
         } finally {
@@ -441,7 +436,6 @@ class HomeSummaryTests {
             val model = HomeViewModel()
             model.refresh(fixture.environment, contact = null)
             assertEquals(FamilyHealthSummary.sample, model.healthSummary)
-            assertEquals(HealthFeedback.sample, model.healthFeedback)
             // FamilyContact.samples의 「3일 전 통화」·「그저께 통화」와 같다
             assertEquals("3일 전", HomeViewModel.lastCallDayText(model.lastCallAt["sample-mother"]))
             assertEquals("그저께", HomeViewModel.lastCallDayText(model.lastCallAt["sample-father"]))

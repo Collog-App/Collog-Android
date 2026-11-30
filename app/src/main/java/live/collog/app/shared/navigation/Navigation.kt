@@ -18,7 +18,6 @@ enum class MainTab(val title: String, val symbol: String) {
 /** iOS `Route`. 탭 안에서 밀어 넣는 화면. */
 enum class Route {
     FamilyHealthOverview,
-    HealthFeedbackDetail,
     Notifications,
 }
 

@@ -107,7 +107,12 @@ data class SignalDto(
     val acuteText: String? = null,
     val vsAnchor: ComparisonDto? = null,
     val vsRolling: ComparisonDto? = null,
+    /** 신호를 만든 통화가 끝난 시각(서버 `observed_at` = 통화 `ended_at`). 통화와 짝을 지을 때 쓴다. */
+    val observedAt: String? = null,
 )
+
+@Serializable
+data class SignalsResponse(val signals: List<SignalDto> = emptyList())
 
 @Serializable
 data class RepeatObservationDto(

@@ -17,6 +17,7 @@ import live.collog.app.shared.services.AppEventLog
 import live.collog.app.shared.services.AuthSession
 import live.collog.app.shared.services.Billing
 import live.collog.app.shared.services.FamilyStore
+import live.collog.app.shared.services.NextCallChecks
 import live.collog.app.shared.services.api.CollogApi
 import live.collog.app.shared.services.api.CollogApiClient
 import okhttp3.OkHttpClient
@@ -31,12 +32,15 @@ class AppEnvironment(
     private val http: OkHttpClient = CollogApiClient.DefaultHttp,
     eventPreferences: SharedPreferences? = null,
     eventScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    nextCallPreferences: SharedPreferences? = null,
 ) {
     var beforeSignOut: (suspend () -> Unit)? = null
     /** 로그아웃·탈퇴 뒤 Google 로그인 상태를 지우고 건강 앱 권한을 거둔다(CollogApplication이 넣는다). */
     var afterSignOut: (suspend () -> Unit)? = null
     /** 이용 기록. [eventPreferences]가 없으면(단위 테스트 기본값) 남기지 않는다. */
     val events = AppEventLog(this, eventPreferences, eventScope)
+    /** 「다음 통화에 확인할 것」 체크(기기에만). [nextCallPreferences]가 없으면(단위 테스트 기본값) 메모리에만 둔다. */
+    val nextCallChecks = NextCallChecks(nextCallPreferences)
     /** 리포트 푸시 알림을 누른 시각. 리포트 화면이 [takeReportViewSource]로 한 번 쓰고 지운다. */
     private var reportNotificationTappedAtMillis: Long? = null
     var reportNotificationRevision by mutableIntStateOf(0)

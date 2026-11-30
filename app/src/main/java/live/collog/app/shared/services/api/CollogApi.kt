@@ -216,6 +216,12 @@ class CollogApi(val client: CollogApiClient) {
             ApiEndpoint(path = "/v1/parents/$parentId/safety-notices", query = listOf("days" to days.toString())),
         ).safetyNotices
 
+    /** 변화 신호(최신순). [filter] ALL·PROMOTED 는 무료면 402, ACUTE 는 요금제와 상관없이 열린다. 공유를 껐으면 403. */
+    suspend fun signals(parentId: String, filter: String): List<SignalDto> =
+        client.send<SignalsResponse>(
+            ApiEndpoint(path = "/v1/parents/$parentId/signals", query = listOf("filter" to filter)),
+        ).signals
+
     /** 진료 전 1페이지 요약. [days]는 14·30·90. 리포트처럼 무료면 402, 공유를 껐으면 403, 옛 서버는 404. */
     suspend fun visitSummary(parentId: String, days: Int): VisitSummaryDto =
         client.send(ApiEndpoint(path = "/v1/parents/$parentId/visit-summary", query = listOf("days" to days.toString())))

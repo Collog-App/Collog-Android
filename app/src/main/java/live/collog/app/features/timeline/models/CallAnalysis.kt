@@ -3,13 +3,13 @@ package live.collog.app.features.timeline.models
 import java.time.Instant
 import java.time.ZoneId
 import live.collog.app.features.home.models.FamilyContact
-import live.collog.app.features.home.models.HealthFeedback
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.features.home.viewmodels.HomeViewModel
 import live.collog.app.features.report.models.roundHalfAwayFromZero
 import live.collog.app.shared.services.api.AcousticFeaturesDto
 import live.collog.app.shared.services.api.ApiUser
 import live.collog.app.shared.services.api.BaselineDto
-import live.collog.app.shared.services.api.ExtractionDto
+import live.collog.app.shared.services.api.SignalDto
 
 /**
  * 피그마 「최종본」 통화 분석(269:5235)에 보이는 통화 하나의 분석. iOS에는 없는 화면이다.
@@ -23,7 +23,8 @@ data class CallAnalysis(
     val conversation: String,
     val baseline: String,
     val acoustic: String,
-    val recommendation: String,
+    /** 「다음 통화에 확인할 것」(계획서 ③): 이 통화 기준. 줄이 없으면 null 이라 카드를 숨긴다. */
+    val nextCall: NextCallChecklist? = null,
     /** 응급 안내(11-08 가드레일). 서버가 고정 문구로 남겼을 때만. */
     val safetyNotice: String? = null,
     /** 「통화 요약」: 통화에서 나눈 이야기 한두 문장. 서버가 남겼을 때만. */
@@ -60,12 +61,16 @@ sealed interface CallAnalysisState {
     data class Ready(val analysis: CallAnalysis) : CallAnalysisState
 }
 
-/** 피그마 「최종본」 통화 분석(269:5235)의 내용. [now]·[zone]은 "오늘 통화" 계산에 쓴다. */
+/**
+ * 피그마 「최종본」 통화 분석(269:5235)의 내용. [now]·[zone]은 "오늘 통화" 계산에 쓴다.
+ * [signals]는 분석 대상의 promoted·acute 신호(이 통화에서 나온 것이 있으면 「다음 통화에 확인할 것」 첫 줄).
+ */
 fun CallAnalysis.Companion.fromBundle(
     bundle: CallAnalysisBundle,
     baselines: Map<String, BaselineDto>,
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    signals: List<SignalDto> = emptyList(),
 ): CallAnalysis {
     val entry = CallTimelineEntry.fromBundle(bundle, baselines)
     return CallAnalysis(
@@ -77,7 +82,7 @@ fun CallAnalysis.Companion.fromBundle(
         baseline = entry.gauges.joinToString("\n") { "${it.label}: ${it.caption}" }
             .ifEmpty { "아직 평소 범위를 모으는 중이에요. 통화가 쌓이면 변화를 보여드릴게요." },
         acoustic = acoustic(bundle.features),
-        recommendation = recommendation(bundle.extraction),
+        nextCall = NextCallChecklist.from(bundle.call, bundle.extraction, signals),
         safetyNotice = bundle.extraction?.safetyNotice?.takeIf { it.isNotBlank() },
         summary = bundle.extraction?.summary?.takeIf { it.isNotBlank() },
     )
@@ -98,19 +103,3 @@ private fun acoustic(features: AcousticFeaturesDto?): String {
     return lines.joinToString("\n").ifEmpty { "이번 통화에서는 계산된 음향 지표가 없어요" }
 }
 
-/** 홈 「다음 통화에서 물어보기」([HealthFeedback.topics])처럼 처음 나온 대화 항목의 질문을 권한다. */
-private fun recommendation(extraction: ExtractionDto?): String {
-    val question = HealthFeedback.topics
-        .firstOrNull { (key, _, _) -> !extraction?.item(key).isNullOrBlank() }
-        ?.third
-        ?: return "다음 통화에서는 요즘 일상을 편하게 이야기해보세요."
-    return "다음 통화에서 \"$question\" 하고 물어보세요."
-}
-
-private fun ExtractionDto.item(key: String): String? = when (key) {
-    "symptom" -> symptom
-    "medication" -> medication
-    "activity" -> activity
-    "sleep" -> sleep
-    else -> null
-}

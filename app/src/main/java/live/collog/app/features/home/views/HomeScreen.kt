@@ -78,6 +78,7 @@ import live.collog.app.features.health.views.HealthLinkHintCard
 import live.collog.app.features.home.models.FamilyConnectGuide
 import live.collog.app.features.home.models.FamilyContact
 import live.collog.app.features.home.models.FamilyHealthSummary
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.features.home.models.familyConnectGuide
 import live.collog.app.features.home.viewmodels.HomeViewModel
 import live.collog.app.features.home.viewmodels.TodoViewModel
@@ -132,13 +133,6 @@ fun HomeScreen() {
             ) {
                 when (route) {
                     Route.FamilyHealthOverview -> viewModel.healthSummary?.let { FamilyHealthOverviewScreen(it) }
-                    Route.HealthFeedbackDetail -> viewModel.healthFeedback?.let { feedback ->
-                        val contact = LocalAppEnvironment.current.family.selectedContact
-                        HealthFeedbackDetailScreen(
-                            feedback,
-                            lastCallText = contact?.let { viewModel.lastCallAt[it.id] }?.let { HomeViewModel.lastCallDayText(it) },
-                        )
-                    }
                     Route.Notifications -> HomeNotificationsScreen()
                 }
             }
@@ -197,6 +191,11 @@ private fun HomeRoot(viewModel: HomeViewModel) {
     }
 
     LaunchedEffect(Unit) { refresh() }
+    // 「다음 통화에 확인할 것」: 첫 읽기가 끝난 뒤, 그리고 새 분석 통화가 생기면 다시 만든다
+    val latestAnalyzedCallId = NextCallChecklist.latestAnalyzed(viewModel.recentCalls)?.callId
+    LaunchedEffect(selectedContact?.id, latestAnalyzedCallId, viewModel.isLoaded, isGuest) {
+        if (viewModel.isLoaded) viewModel.loadNextCall(environment, selectedContact)
+    }
     // 분석 완료 알림을 받으면(누르지 않고 배너로만 봐도) 건강 요약을 다시 읽는다
     OnChange(environment.reportDataRevision) { _, _ -> scope.launch { refresh() } }
     // 구매·복원으로 잠금이 풀리면 무료라 막혔던(402) 건강 요약을 다시 읽는다
@@ -347,10 +346,11 @@ private fun HomeRoot(viewModel: HomeViewModel) {
                 Spacer(Modifier.height(20.dp))
                 TodoCard(todoViewModel)
 
-                // 건강 피드백 화면은 분석 결과가 있어야 그려지므로, 없으면 이 줄도 두지 않는다
-                if (viewModel.healthFeedback != null) {
+                // 「다음 통화에 확인할 것」(계획서 ③): 옛 「다음 통화에서 물어보기」(건강 피드백) 줄을 대신한다
+                val nextCall = viewModel.nextCall
+                if (nextCall != null && selectedContact != null) {
                     Spacer(Modifier.height(17.dp))
-                    FeedbackShortcut { navigation.push(Route.HealthFeedbackDetail) }
+                    NextCallCard(nextCall, name = selectedContact.name)
                 }
 
                 // 건강 앱 연결 안내(피그마 없음): 아직 연결 안 했고 쓸 수 있는 기기일 때, 닫으면 다시 안 띄운다
@@ -686,21 +686,5 @@ private fun QuestionBubble(number: Int, text: String, filled: Boolean, startInse
     ) {
         Text("%02d".format(number), style = specText(Pretendard.Bold, 11f, SpecColors.green), modifier = Modifier.padding(top = 1.dp))
         Text(text, style = specText(Pretendard.Medium, 12f), modifier = Modifier.weight(1f))
-    }
-}
-
-/** 건강 피드백 바로가기(643:6368). 누르면 03으로 간다. */
-@Composable
-private fun FeedbackShortcut(onClick: () -> Unit) {
-    Row(
-        Modifier.specCard(padding = 0.dp).pressable(onClick = onClick).height(68.dp).padding(start = 17.dp, end = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("건강 피드백", style = specText(Pretendard.Regular, 10f, SpecColors.muted))
-            Spacer(Modifier.height(6.dp))
-            Text("최근 생활 변화 살펴보기", style = specText(Pretendard.Bold, 13f))
-        }
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = SpecColors.chevron, modifier = Modifier.size(18.dp))
     }
 }

@@ -16,7 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import live.collog.app.config.AppEnvironment
 import live.collog.app.features.home.models.FamilyContact
 import live.collog.app.features.home.models.FamilyHealthSummary
-import live.collog.app.features.home.models.HealthFeedback
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.features.home.models.fromDto
 import live.collog.app.shared.services.api.ApiError
 import live.collog.app.shared.services.api.BaselineDto
@@ -26,7 +26,8 @@ import live.collog.app.shared.services.api.CallSummaryDto
 class HomeViewModel {
     var healthSummary by mutableStateOf<FamilyHealthSummary?>(null)
         private set
-    var healthFeedback by mutableStateOf<HealthFeedback?>(null)
+    /** 「다음 통화에 확인할 것」(계획서 ③, 무료). 분석된 통화가 없거나 줄이 없으면 null 이라 카드를 숨긴다. */
+    var nextCall by mutableStateOf<NextCallChecklist?>(null)
         private set
     var isLoaded by mutableStateOf(true)
         private set
@@ -49,6 +50,7 @@ class HomeViewModel {
         private set
 
     private var generation = UUID.randomUUID()
+    private var nextCallGeneration = UUID.randomUUID()
 
     /** 첫 읽기가 한 번 끝났는가. `isLoaded` 는 처음부터 true 라 이 값으로 「아직 안 읽음」을 가른다. */
     private var hasLoaded = false
@@ -120,7 +122,7 @@ class HomeViewModel {
 
     private suspend fun load(environment: AppEnvironment, contact: FamilyContact?, generation: UUID) {
         healthSummary = null
-        healthFeedback = null
+        nextCall = null
         loadError = null
         recentCalls = emptyList()
         recentCallsError = null
@@ -130,7 +132,6 @@ class HomeViewModel {
         lastCallAt = emptyMap()
         if (environment.settings.isGuestMode) {
             healthSummary = FamilyHealthSummary.sample(contact)
-            healthFeedback = HealthFeedback.sample(contact)
             // FamilyContact.samples와 같게: 어머니 3일 전, 아버지 그저께
             val now = Instant.now()
             lastCallAt = guestLastCallDays.mapValues { now.minus(Duration.ofDays(it.value)) }
@@ -198,7 +199,21 @@ class HomeViewModel {
             memberName = contact.name,
             baseline = speechRateBaseline,
         )
-        healthFeedback = HealthFeedback.fromDto(dto)
+    }
+
+    /**
+     * 「다음 통화에 확인할 것」: 이미 받은 통화 목록([recentCalls])의 가장 최근 분석된 통화로 만든다(추출·신호만 더 받는다).
+     * 리포트 요금제·공유와 상관없이 무료다. 화면이 첫 읽기가 끝났을 때와 최근 분석 통화가 바뀔 때 부른다.
+     */
+    suspend fun loadNextCall(environment: AppEnvironment, contact: FamilyContact?) {
+        val generation = UUID.randomUUID()
+        nextCallGeneration = generation
+        val checklist = when {
+            environment.settings.isGuestMode -> NextCallChecklist.sample(contact)
+            !environment.session.isAuthenticated -> null
+            else -> contact?.userId?.let { NextCallChecklist.load(environment.api, it, recentCalls) }
+        }
+        if (nextCallGeneration == generation) nextCall = checklist
     }
 
     /** 가족마다 마지막 통화 시각: 가족마다 통화 기록을 따로 받는다(이미 받은 [calls]는 다시 받지 않는다). 못 받은 가족은 빠진다. */

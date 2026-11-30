@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import live.collog.app.features.call.models.CallDurationFormatter
 import live.collog.app.features.call.models.CallPhase
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.shared.services.AppEventCode
 import live.collog.app.shared.ui.pressable
 import live.collog.app.shared.ui.designsystem.SpecColors
@@ -58,6 +59,8 @@ fun CallScreen(
     peerName: String,
     phase: CallPhase,
     questions: List<String>,
+    /** 지난 통화 「다음 통화에 확인할 것」 중 아직 체크하지 않은 줄(계획서 ③). 질문 아래에 작게 둔다. */
+    followUps: List<String> = emptyList(),
     connectedAtMillis: Long? = null,
     notice: String? = null,
     isIncoming: Boolean = false,
@@ -121,6 +124,7 @@ fun CallScreen(
             if (!isIncoming) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     QuestionList(questions, Modifier.padding(top = 42.dp, bottom = Spacing.x4))
+                    FollowUpList(followUps, Modifier.padding(top = if (questions.isEmpty()) 42.dp else Spacing.x2, bottom = Spacing.x4))
                 }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -267,6 +271,18 @@ private fun QuestionList(questions: List<String>, modifier: Modifier = Modifier)
                     Text(question, Modifier.weight(1f), style = specText(Pretendard.Medium, 15.4f, Color.White))
                 }
             }
+        }
+    }
+}
+
+/** 「지난 통화에서 이어서」(피그마 없음): 질문 말풍선보다 작은 글자로 아직 확인하지 않은 줄만. */
+@Composable
+private fun FollowUpList(lines: List<String>, modifier: Modifier = Modifier) {
+    if (lines.isEmpty()) return
+    Column(modifier.fillMaxWidth().padding(horizontal = 41.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(NextCallChecklist.CONTINUE_TITLE, style = specText(Pretendard.Regular, 14f, SpecColors.muted))
+        lines.forEach { line ->
+            Text("· $line", style = specText(Pretendard.Medium, 13f, Color.White.copy(alpha = 0.85f)))
         }
     }
 }

@@ -8,13 +8,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
+import live.collog.app.config.LocalAppEnvironment
 import live.collog.app.features.call.models.CallPhase
 import live.collog.app.features.call.services.CallCenter
 import live.collog.app.features.call.services.incomingCallShown
 import live.collog.app.features.call.services.toggleMute
 import live.collog.app.features.call.services.toggleSpeaker
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.shared.ui.designsystem.CollogColors
 import live.collog.app.shared.ui.designsystem.CollogType
 
@@ -27,11 +34,27 @@ fun ActiveCallScreen(callCenter: CallCenter, call: CallCenter.ActiveCall) {
         val isIncoming = call.direction == CallCenter.Direction.Incoming && call.phase == CallPhase.Ringing
         // 이용 기록: 앱을 보고 있으면 이 화면이 울림 화면이다(알림이 못 떴어도)
         if (isIncoming) LaunchedEffect(Unit) { callCenter.incomingCallShown(call.id) }
+        // 「지난 통화에서 이어서」(계획서 ③): 이 상대의 지난 「다음 통화에 확인할 것」 중 아직 체크하지 않은 줄
+        val environment = LocalAppEnvironment.current
+        var lastChecklist by remember { mutableStateOf<NextCallChecklist?>(null) }
+        LaunchedEffect(call.peerId) {
+            val peerId = call.peerId ?: return@LaunchedEffect
+            if (environment.settings.isGuestMode || !environment.session.isAuthenticated) return@LaunchedEffect
+            lastChecklist = try {
+                NextCallChecklist.load(environment.api, peerId, environment.api.calls(peerId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 통화 기록을 못 받으면(공유 꺼짐 등) 없이 둔다
+                null
+            }
+        }
         CallScreen(
             peerName = call.peerName,
             phase = call.phase,
             connectedAtMillis = call.connectedAtMillis,
             questions = call.questions,
+            followUps = lastChecklist?.let { environment.nextCallChecks.unchecked(it) }.orEmpty().map { it.text },
             notice = callCenter.incomingAnswerError ?: call.notice,
             isIncoming = isIncoming,
             isAnswering = callCenter.incomingAnswerRequested,

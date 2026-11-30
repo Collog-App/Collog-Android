@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import live.collog.app.config.AppEnvironment
+import live.collog.app.features.home.models.NextCallChecklist
 import live.collog.app.features.timeline.models.CallAnalysis
 import live.collog.app.features.timeline.models.CallAnalysisBundle
 import live.collog.app.features.timeline.models.CallAnalysisState
@@ -24,7 +25,7 @@ class CallAnalysisViewModel(private val callId: String) {
     suspend fun load(environment: AppEnvironment) {
         state = CallAnalysisState.Loading
         state = try {
-            fetch(environment.api)
+            fetch(environment.api, environment.session.user?.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -32,7 +33,8 @@ class CallAnalysisViewModel(private val callId: String) {
         }
     }
 
-    private suspend fun fetch(api: CollogApi): CallAnalysisState {
+    /** [userId]는 로그인한 나. 내가 분석 대상인 통화에는 「다음 통화에 확인할 것」을 만들지 않아 신호도 받지 않는다. */
+    private suspend fun fetch(api: CollogApi, userId: String?): CallAnalysisState {
         val call = api.callSummary(callId)
         when (call.state) {
             "ANALYZED" -> Unit
@@ -73,13 +75,16 @@ class CallAnalysisViewModel(private val callId: String) {
                     emptyMap()
                 }
             }
+            // 「다음 통화에 확인할 것」의 신호 줄: 이 통화에서 나온 promoted·acute 신호(무료도 열리는 ACUTE 포함). 못 받으면 없이
+            val signals = async { if (call.parentId == userId) emptyList() else NextCallChecklist.signals(api, call.parentId) }
             val extracted = extraction.await() ?: return@coroutineScope CallAnalysisState.Pending
-            CallAnalysisState.Ready(
-                CallAnalysis.fromBundle(
-                    CallAnalysisBundle(call, features.await(), extracted, transcript = null),
-                    baselines.await(),
-                ),
+            val analysis = CallAnalysis.fromBundle(
+                CallAnalysisBundle(call, features.await(), extracted, transcript = null),
+                baselines.await(),
+                signals = signals.await(),
             )
+            // 내가 분석 대상이면 가족에게 물어볼 것이 아니라 카드를 두지 않는다
+            CallAnalysisState.Ready(if (call.parentId == userId) analysis.copy(nextCall = null) else analysis)
         }
     }
 }

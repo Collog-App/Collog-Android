@@ -38,6 +38,7 @@ class CollogApplication : Application() {
             session = AuthSession(CredentialStore(this)),
             billing = Billing(RevenueCatStore(this, BuildConfig.REVENUECAT_API_KEY)),
             eventPreferences = getSharedPreferences("collog.events", Context.MODE_PRIVATE),
+            nextCallPreferences = getSharedPreferences("collog.nextcall", Context.MODE_PRIVATE),
         )
         KakaoSignIn.init(this)
         environment.afterSignOut = {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,11 +30,11 @@ import kotlinx.coroutines.launch
 import live.collog.app.R
 import live.collog.app.config.LocalAppEnvironment
 import live.collog.app.features.health.views.SafetyNoticeCard
+import live.collog.app.features.home.views.NextCallCard
 import live.collog.app.features.settings.views.components.SettingsDetailHeader
 import live.collog.app.features.timeline.models.CallAnalysis
 import live.collog.app.features.timeline.models.CallAnalysisState
 import live.collog.app.features.timeline.viewmodels.CallAnalysisViewModel
-import live.collog.app.shared.components.HealthCrossBadge
 import live.collog.app.shared.components.emptystate.EmptyState
 import live.collog.app.shared.navigation.LocalNavigationManager
 import live.collog.app.shared.services.BillingText
@@ -169,31 +168,8 @@ private fun AnalysisContent(analysis: CallAnalysis, subjectName: String) {
             Section("음향 지표 계산", analysis.acoustic)
         }
 
-        Row(
-            Modifier
-                .padding(top = 23.dp)
-                .fillMaxWidth()
-                .height(50.dp)
-                .background(CollogColors.gray100, BoxShape)
-                .padding(horizontal = Spacing.x5),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.x3),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HealthCrossBadge()
-            Text("오늘의 권장 사항", style = CollogType.body01Semibold, color = CollogColors.gray1000)
-        }
-
-        Text(
-            analysis.recommendation,
-            Modifier
-                .padding(top = Spacing.x4)
-                .fillMaxWidth()
-                .heightIn(min = 99.dp)
-                .background(CollogColors.gray100, BoxShape)
-                .padding(start = Spacing.x5, end = Spacing.x5, top = 15.dp, bottom = Spacing.x5),
-            style = CollogType.body01Medium,
-            color = CollogColors.gray800,
-        )
+        // 「다음 통화에 확인할 것」(계획서 ③): 옛 「다음 통화에서 "…" 하고 물어보세요」 자리. 줄이 없으면 숨긴다
+        analysis.nextCall?.let { NextCallCard(it, name = subjectName, modifier = Modifier.padding(top = 23.dp)) }
     }
 }
 
