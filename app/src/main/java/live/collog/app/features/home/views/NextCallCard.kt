@@ -18,6 +18,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,18 +42,34 @@ import live.collog.app.shared.ui.pressable
 
 /**
  * 「다음 통화에 확인할 것」(계획서 ③, 그림 3 오른쪽 체크리스트). 줄마다 둥근 체크(오늘 할 일과 같은 모양), 체크는 기기에 남는다.
- * 모두 체크하면 「다 확인했어요」만 남기고 접힌다(다음 분석 통화가 생기면 새 목록). [name]은 부제의 이름.
+ * 모두 체크하면 「다 확인했어요」만 남기고 접힌다(다음 분석 통화가 생기면 새 목록). 접힌 카드를 누르면 다시 펼쳐
+ * 체크를 되돌릴 수 있다(iOS 와 같다). [name]은 부제의 이름.
  */
 @Composable
 fun NextCallCard(checklist: NextCallChecklist, name: String, modifier: Modifier = Modifier) {
     val checks = LocalAppEnvironment.current.nextCallChecks
     val isDone = checks.isDone(checklist)
-    Column(modifier.specCard(padding = 0.dp).padding(start = 20.dp, end = 20.dp, top = 17.dp, bottom = if (isDone) 17.dp else 10.dp)) {
+    var expanded by remember(checklist.callId) { mutableStateOf(false) }
+    // 하나라도 되돌리면 다시 모두 체크했을 때 접힌다
+    LaunchedEffect(isDone) { if (!isDone) expanded = false }
+    val isCollapsed = isDone && !expanded
+    Column(
+        modifier
+            .specCard(padding = 0.dp)
+            .then(
+                if (isCollapsed) {
+                    Modifier.pressable { expanded = true }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(start = 20.dp, end = 20.dp, top = 17.dp, bottom = if (isCollapsed) 17.dp else 10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(NextCallChecklist.TITLE, Modifier.weight(1f), style = specText(Pretendard.Bold, 14f))
             if (isDone) Text(NextCallChecklist.DONE, style = specText(Pretendard.Bold, 12f, SpecColors.green))
         }
-        if (!isDone) {
+        if (!isCollapsed) {
             Spacer(Modifier.height(6.dp))
             Text(checklist.subtitle(name), style = specText(Pretendard.Regular, 12f, SpecColors.muted))
             Spacer(Modifier.height(6.dp))
